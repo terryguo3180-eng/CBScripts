@@ -1,0 +1,582 @@
+dir "D:\Program Files (x86)\minecraft\.minecraft\versions\1.20.6-Fabric 0.16.10\saves\Gneiss Text Display Tutorial"
+desc "A datapack that converts a structure into command blocks with /setblock commands"
+scale 1
+
+import getdir.py
+import box_selection
+
+define @Scan = @Marker[tag=Scan,limit=1]
+    create {Tags:["Scan"]}
+end
+
+function set_command()
+    /particle end_rod ~ ~ ~ 0 0 0 0 1 force
+    handled = False
+    if first
+        first = False
+        handled = True
+        /setblock ~ ~ ~ command_block[facing=east]
+        /setblock ~-1 ~ ~ stone_button[face=wall,facing=west]
+    end
+    unless handled
+        for $direction in $dir_map
+            $facing_dir = $dir_map[$direction]
+            if direction == $direction
+                /setblock ~ ~ ~ chain_command_block[facing=$facing_dir]{auto:1b}
+            end
+        end
+    end
+    unless @s.relcoords
+        /function $namespace:set_command_macro with storage $namespace blocks[-1]
+    end
+    if @s.relcoords
+        /execute store result score Global fromx run data get storage $namespace blocks[-1].x
+        /execute store result score Global fromy run data get storage $namespace blocks[-1].y
+        /execute store result score Global fromz run data get storage $namespace blocks[-1].z
+        /data modify storage $namespace:global args.block_state set from storage $namespace blocks[-1].block_state
+        <relx, rely, relz> = <fromx, fromy, fromz> - here
+        with
+            $(x) = relx
+            $(y) = rely
+            $(z) = relz
+        do
+            /data modify block ~ ~ ~ Command set value "setblock ~$(x) ~$(y) ~$(z) $(block_state)"
+        end
+    end
+    /data modify storage $namespace blocks append from storage $namespace blocks[0]
+    /data remove storage $namespace blocks[0]
+end
+
+function set_command_macro()
+    /data modify block ~ ~ ~ Command set value "setblock $(x) $(y) $(z) $(block_state)"
+end
+
+macro $switch_block_data()
+    switch block_data
+        case air
+            if @s.replace_air
+                /data modify storage $namespace blocks append value {}
+                /execute store result storage $namespace blocks[-1].x int 1 run scoreboard players get Global k
+                /execute store result storage $namespace blocks[-1].y int 1 run scoreboard players get Global i
+                /execute store result storage $namespace blocks[-1].z int 1 run scoreboard players get Global j
+                /data modify storage $namespace blocks[-1].block_state set value "air"
+                block_count++
+            end
+        end
+        default
+            /data modify storage $namespace blocks append value {}
+            /execute store result storage $namespace blocks[-1].x int 1 run scoreboard players get Global k
+            /execute store result storage $namespace blocks[-1].y int 1 run scoreboard players get Global i
+            /execute store result storage $namespace blocks[-1].z int 1 run scoreboard players get Global j
+            /data modify storage $namespace blocks[-1].block_state set value "$block_state"
+            block_count++
+        end
+    end
+end
+
+function save_structure()
+    $get_structure_bound()
+
+    unless handled
+        block_count = 0
+        fillair_count = 0
+
+        /data modify storage $namespace delete_regions set value []
+        if struct_size >= 32768
+            for x = xmin to xmax by 8
+                for z = zmin to zmax by 8
+                    fillair_count++
+                    with
+                        $(x0) = x
+                        $(y0) = ymin
+                        $(z0) = z
+                        $(x1) = x + min(7, xmax - x)
+                        $(y1) = ymax
+                        $(z1) = z + min(7, zmax - z)
+                    do
+                        /data modify storage $namespace delete_regions append value {x0:$(x0),y0:$(y0),z0:$(z0),x1:$(x1),y1:$(y1),z1:$(z1)}
+                    end
+                end
+            end
+        end
+        if struct_size < 32768
+            fillair_count++
+            with
+                $(x0) = xmin
+                $(y0) = ymin
+                $(z0) = zmin
+                $(x1) = xmax
+                $(y1) = ymax
+                $(z1) = zmax
+            do
+                /data modify storage $namespace delete_regions append value {x0:$(x0),y0:$(y0),z0:$(z0),x1:$(x1),y1:$(y1),z1:$(z1)}
+            end
+        end
+
+        /data modify storage $namespace blocks set value []
+        at <xmin - 1, ymin - 1, zmin - 1>
+            i = ymin
+            while i < ymax at ~ ~1 ~
+                j = zmin
+                while j < zmax at ~ ~ ~1
+                    k = xmin
+                    while k < xmax at ~1 ~ ~
+                        /particle end_rod ~ ~ ~ 0 0 0 0 1 force
+                        $switch_block_data()
+                        k++
+                    end
+                    j++
+                end
+                i++
+            end
+        end
+        tell_options()
+        tell @s "{GStructure saved successfully! \((block_count) command blocks are required to place this structure\)"
+    end
+end
+
+function place_structure_setter()
+    unless @Position do create @Position
+    unless @Scan do create @Scan
+
+    $get_structure_bound()
+
+    unless handled
+        if block_count > struct_size
+            tell_options()
+            tell @s "{RThe selected size is too small! \(requires at least (block_count) blocks, but only got (struct_size)\)"
+            handled = True
+        end
+
+        unless handled
+            dx -= 2
+            dz -= 2
+            first = True
+            placed = 0
+            z_start = dz
+            z_end = 0
+            z_step = -1
+            x_start = dx
+            x_end = 0
+            x_step = -1
+            for y = 0 to dy - 1
+                z_start = dz - z_start
+                z_end = dz - z_end
+                z_step = -z_step
+                for z = z_start to z_end by z_step
+                    x_start = dx - x_start
+                    x_end = dx - x_end
+                    x_step = -x_step
+                    for x = x_start to x_end by x_step
+                        with
+                            $(x) = xmin + x
+                            $(y) = ymin + y
+                            $(z) = zmin + z
+                        do
+                            /execute positioned $(x) $(y) $(z) run function $namespace:place_set_command_block
+                        end
+                    end
+                end
+            end
+            tell_options()
+            tell @s "{GCommand blocks placed successfully!"
+        end
+    end
+end
+
+function place_set_command_block()
+    if x_step > 0 then direction = $x_positive
+    if x_step < 0 then direction = $x_negative
+    if x == x_end
+        if z_step > 0 then direction = $z_positive
+        if z_step < 0 then direction = $z_negative
+        if z == z_end then direction = $y_positive
+    end
+    unless placed >= block_count do set_command()
+    placed++
+end
+
+function del_command()
+    /particle end_rod ~ ~ ~ 0 0 0 0 1 force
+    handled = False
+    if first
+        first = False
+        handled = True
+        /setblock ~ ~ ~ command_block[facing=east]
+        /setblock ~-1 ~ ~ stone_button[face=wall,facing=west]
+    end
+    unless handled
+        for $direction in $dir_map
+            $facing_dir = $dir_map[$direction]
+            if direction == $direction
+                /setblock ~ ~ ~ chain_command_block[facing=$facing_dir]{auto:1b}
+            end
+        end
+    end
+    unless @s.relcoords
+        /function $namespace:del_command_macro with storage $namespace delete_regions[-1]
+    end
+    if @s.relcoords
+        /execute store result score Global fromx0 run data get storage $namespace delete_regions[-1].x0
+        /execute store result score Global fromy0 run data get storage $namespace delete_regions[-1].y0
+        /execute store result score Global fromz0 run data get storage $namespace delete_regions[-1].z0
+        /execute store result score Global fromx1 run data get storage $namespace delete_regions[-1].x1
+        /execute store result score Global fromy1 run data get storage $namespace delete_regions[-1].y1
+        /execute store result score Global fromz1 run data get storage $namespace delete_regions[-1].z1
+        <relx0, rely0, relz0> = <fromx0, fromy0, fromz0> - here
+        <relx1, rely1, relz1> = <fromx1, fromy1, fromz1> - here
+        with
+            $(x0) = relx0
+            $(y0) = rely0
+            $(z0) = relz0
+            $(x1) = relx1
+            $(y1) = rely1
+            $(z1) = relz1
+        do
+            /data modify block ~ ~ ~ Command set value "fill $(x0) $(y0) $(z0) $(x1) $(y1) $(z1) air"
+        end
+    end
+    /data modify storage $namespace delete_regions append from storage $namespace delete_regions[0]
+    /data remove storage $namespace delete_regions[0]
+end
+
+function del_command_macro()
+    /data modify block ~ ~ ~ Command set value "fill $(x0) $(y0) $(z0) $(x1) $(y1) $(z1) air"
+end
+
+function place_structure_deleter()
+    unless @Position do create @Position
+    unless @Scan do create @Scan
+
+    $get_structure_bound()
+
+    unless handled
+        if fillair_count > struct_size
+            tell_options()
+            tell @s "{RThe selected size is too small! \(requires at least (fillair_count) blocks, but only got (struct_size)\)"
+            handled = True
+        end
+
+        unless handled
+            dx--
+            dz--
+            first = True
+            placed = 0
+            z_start = dz
+            z_end = 0
+            z_step = -1
+            x_start = dx
+            x_end = 0
+            x_step = -1
+            for y = 0 to dy - 1
+                z_start = dz - z_start
+                z_end = dz - z_end
+                z_step = -z_step
+                for z = z_start to z_end by z_step
+                    x_start = dx - x_start
+                    x_end = dx - x_end
+                    x_step = -x_step
+                    for x = x_start to x_end by x_step
+                        with
+                            $(x) = xmin + x
+                            $(y) = ymin + y
+                            $(z) = zmin + z
+                        do
+                            /execute positioned $(x) $(y) $(z) run function $namespace:place_del_command_block
+                        end
+                    end
+                end
+            end
+            tell_options()
+            tell @s "{GCommand blocks placed successfully!"
+        end
+    end
+end
+
+function place_del_command_block()
+    if x_step > 0 then direction = $x_positive
+    if x_step < 0 then direction = $x_negative
+    if x == x_end
+        if z_step > 0 then direction = $z_positive
+        if z_step < 0 then direction = $z_negative
+        if z == z_end then direction = $y_positive
+    end
+    unless placed >= fillair_count do del_command()
+    placed++
+end
+
+function replace_air()
+    @s.replace_air = 1 - @s.replace_air
+    tell_options()
+end
+
+function use_relative_coordinates()
+    @s.relcoords = 1 - @s.relcoords
+    tell_options()
+end
+
+function select_region()
+    @s.detect_click = 1 - @s.detect_click
+    tell_options()
+end
+
+macro $clear_screen()
+    tell @s "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n"
+end
+
+function tell_options()
+    $clear_screen()
+    unless @s.detect_click
+        tell @s "{C[\[Select Region\]](call select_region) {G[\[Options\]](call options_menu)"
+    end
+    if @s.detect_click
+        tell @s "{R[\[Deselect\]](call deselect) {G[\[Options\]](call options_menu)"
+    end
+    tell @s "{G[\[Save Structure\]](call save_structure) {y[\[Place Structure Setter\]](call place_structure_setter)"
+    tell @s "{w[\[Place Structure Deleter\]](call place_structure_deleter)"
+    tell @s "=============== Options: ==============="
+    if @s.replace_air unless @s.relcoords
+        tell @s "{R[\[Replace Air\]](call replace_air) {M[\[Use Relative Coordinates\]](call use_relative_coordinates)"
+    end
+    if @s.relcoords unless @s.replace_air
+        tell @s "{Y[\[Replace Air\]](call replace_air) {R[\[Use Relative Coordinates\]](call use_relative_coordinates)"
+    end
+    unless @s.replace_air unless @s.relcoords
+        tell @s "{Y[\[Replace Air\]](call replace_air) {M[\[Use Relative Coordinates\]](call use_relative_coordinates)"
+    end
+end
+
+
+function options_menu()
+    $clear_screen()
+    if @s.raycast_select
+        tell @s "Cursor Mode: {y[\[Raycast\]](call toggle_raycast_select)"
+        if @s.select_inside
+            tell @s "Select Inside Block: {G[\[On\]](call toggle_select_inside)"
+        end
+        unless @s.select_inside
+            tell @s "Select Inside Block: {R[\[Off\]](call toggle_select_inside)"
+        end
+    end
+    unless @s.raycast_select
+        tell @s "Cursor Mode: {y[\[Floating\]](call toggle_raycast_select)"
+        tell @s "Cursor Range: (@s.cursor_range) {w[\[Modify...\]](call type_cursor_range)"
+    end
+    tell @s "{R{D[\[Exit\]](call tell_options)"
+end
+
+function toggle_raycast_select()
+    handled = False
+    if @s.raycast_select
+        @s.raycast_select = False
+        @s.cursor_range = @s.last_cursor_range
+        handled = True
+    end
+    unless @s.raycast_select and handled
+        @s.raycast_select = True
+        @s.last_cursor_range = @s.cursor_range
+        @s.cursor_range = 200
+    end
+    options_menu()
+end
+
+function toggle_select_inside()
+    handled = False
+    if @s.select_inside
+        @s.select_inside = False
+        handled = True
+    end
+    unless @s.select_inside and handled
+        @s.select_inside = True
+    end
+    options_menu()
+end
+
+macro $type_cursor_range_menu()
+    $clear_screen()
+    if @s.cursor_range == 0
+        tell @s "Type in the cursor range:"
+    end
+    unless @s.cursor_range == 0
+        tell @s "Type in the cursor range: (@s.cursor_range)"
+    end
+    tell @s "{C[\[1\]](call cursor_range_digit_1) [\[2\]](call cursor_range_digit_2) [\[3\]](call cursor_range_digit_3) [\[4\]](call cursor_range_digit_4) [\[5\]](call cursor_range_digit_5) [\[6\]](call cursor_range_digit_6) [\[7\]](call cursor_range_digit_7) [\[8\]](call cursor_range_digit_8) [\[9\]](call cursor_range_digit_9) [\[0\]](call cursor_range_digit_0) {R[\[Backspace\]](call cursor_range_backspace)"
+    tell @s "{D{R[\[Cancel\]](call cursor_range_cancel) {G[\[Enter\]](call cursor_range_enter)"
+end
+
+function type_cursor_range()
+    @s.last_cursor_range = @s.cursor_range
+    @s.cursor_range = 0
+    @s.detect_click = False
+    /kill @CursorDisplay
+    /kill @Cursor
+    $type_cursor_range_menu()
+end
+
+function cursor_range_digit_1()
+    @s.cursor_range *= 10
+    @s.cursor_range += 1
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_2()
+    @s.cursor_range *= 10
+    @s.cursor_range += 2
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_3()
+    @s.cursor_range *= 10
+    @s.cursor_range += 3
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_4()
+    @s.cursor_range *= 10
+    @s.cursor_range += 4
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_5()
+    @s.cursor_range *= 10
+    @s.cursor_range += 5
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_6()
+    @s.cursor_range *= 10
+    @s.cursor_range += 6
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_7()
+    @s.cursor_range *= 10
+    @s.cursor_range += 7
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_8()
+    @s.cursor_range *= 10
+    @s.cursor_range += 8
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_9()
+    @s.cursor_range *= 10
+    @s.cursor_range += 9
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_0()
+    @s.cursor_range *= 10
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_backspace()
+    @s.cursor_range /= 10
+    $type_cursor_range_menu()
+end
+
+function cursor_range_enter()
+    @s.detect_click = True
+    if @s.cursor_range == 0
+        @s.cursor_range = @s.last_cursor_range
+    end
+    options_menu()
+end
+
+function cursor_range_cancel()
+    @s.detect_click = True
+    @s.cursor_range = @s.last_cursor_range
+    options_menu()
+end
+
+function select_region()
+    @s.detect_click = True
+    tell_options()
+end
+
+function deselect()
+    @s.detect_click = False
+    /kill @Cursor
+    /kill @CursorDisplay
+    tell_options()
+end
+
+reset
+    as @a
+        @s.replace_air = 0
+        @s.relcoords = 0
+        @s.state = $Selecting
+        tell_options()
+        unless first_loaded
+            first_loaded = True
+            @s.cursor_range = 5
+        end
+    end
+end
+
+clock main
+    $click_detector_main()
+    $box_selection_main()
+end

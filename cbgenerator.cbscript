@@ -1,0 +1,38 @@
+dir "D:\Program Files (x86)\minecraft\.minecraft\versions\1.20.6-Fabric 0.16.10\saves\Test World 2"
+desc "Generate some random command blocks"
+scale 1
+
+reset
+    /bossbar add progress "Progress"
+    num_cols = 1
+    /execute store result bossbar progress max run scoreboard players get Global num_cols
+end
+
+function main()
+    at @s ~ ~-2 ~
+        cbcount = 0
+        /bossbar set progress players @s
+        <startx, starty, startz> = here
+        i = 0
+        while i < num_cols at ~2 ~ ~
+            /execute store result bossbar progress value run scoreboard players get Global i
+            y = starty
+            while y < 319 at ~ ~1 ~
+                /setblock ~ ~ ~ command_block[facing=south]
+                row_length = result
+                    /random value 10..300
+                cbcount += row_length
+
+                with
+                    $(row_length) = row_length
+                do
+                    /fill ~ ~ ~1 ~ ~ ~$(row_length) chain_command_block[facing=south]
+                end
+                y++
+            end
+            i++
+        end
+        /bossbar set progress players
+        tell @s "(cbcount) command blocks are placed!"
+    end
+end

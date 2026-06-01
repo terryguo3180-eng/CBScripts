@@ -1,0 +1,762 @@
+dir "D:\Program Files (x86)\minecraft\.minecraft\versions\1.21.6-Fabric 0.16.14\saves\New World"
+desc "3d renderer in minecraft"
+scale 1000
+
+import math
+import common
+
+$TestTriangle = 1
+$TestTriangleZneg = 2
+$TestLine = 3
+
+$TriangleCount = 200
+$LineCount = 200
+
+define @Interaction = @Entity[type=interaction,tag=Interaction,limit=1,sort=nearest]
+    create {Tags:["Interaction"],width:8,height:8}
+end
+
+define @TriangleUnit = @Entity[type=text_display,tag=TriangleUnit]
+    function apply_triangle_transformation()
+        @s.<pos> = <x1, y1, z1>
+        /execute store result storage $namespace transformation[0] float 0.001 run scoreboard players get Global t00
+        /execute store result storage $namespace transformation[1] float 0.001 run scoreboard players get Global t01
+        /execute store result storage $namespace transformation[2] float 0.001 run scoreboard players get Global t02
+        /execute store result storage $namespace transformation[3] float 0.001 run scoreboard players get Global t03
+        /execute store result storage $namespace transformation[4] float 0.001 run scoreboard players get Global t10
+        /execute store result storage $namespace transformation[5] float 0.001 run scoreboard players get Global t11
+        /execute store result storage $namespace transformation[6] float 0.001 run scoreboard players get Global t12
+        /execute store result storage $namespace transformation[7] float 0.001 run scoreboard players get Global t13
+        /execute store result storage $namespace transformation[8] float 0.001 run scoreboard players get Global t20
+        /execute store result storage $namespace transformation[9] float 0.001 run scoreboard players get Global t21
+        /execute store result storage $namespace transformation[10] float 0.001 run scoreboard players get Global t22
+        /execute store result storage $namespace transformation[11] float 0.001 run scoreboard players get Global t23
+        /execute store result entity @s background int 1 run scoreboard players get Global color
+        @s.{transformation} = :{transformation}
+    end
+
+    function hide_triangle()
+        /data modify entity @s background set value 0
+    end
+end
+
+define @Line = @Entity[type=block_display,tag=Line]
+    function apply_line_transformation()
+        @Position.<pos> = <x1, y1, z1>
+        at @Position
+            @Position.<pos> = <x2, y2, z2>
+            facing @Position
+                /tp @s ~ ~ ~ ~ ~
+            end
+        end
+        /data merge entity @s {block_state:{Name:"minecraft:light_gray_concrete"},transformation:{scale:[0.05f,0.05f,0.05f]}}
+        /execute store result entity @s transformation.scale[2] float 0.001 run scoreboard players get Global length
+    end
+
+    function hide_line()
+        /data modify entity @s block_state set value {Name:"minecraft:air"}
+    end
+end
+
+reset
+    /data modify storage $namespace transformation set value [0f,0f,0f,0f,0f,0f,0f,0f,0f,0f,0f,0f,0f,0f,0f,1f]
+    unless @Position do create @Position
+    unless @Position2 do create @Position2
+    as @a
+        stop_testing()
+        @s.playing = False
+    end
+    /kill @TriangleUnit
+    /kill @Line
+
+    $TriangleUnitCount = $TriangleCount*3
+    for $i in $range($TriangleUnitCount)
+        $uuid = $"f'c-c-c-c-{i}'"
+        /summon text_display ~ ~ ~ {Tags:["TriangleUnit"],brightness:{block:15,sky:15},background:0,text:" ",view_range:1024f,UUID:uuid("$uuid")}
+    end
+    for $i in $range($LineCount)
+        $uuid = $"f'd-d-d-d-{i}'"
+        /summon block_display ~ ~ ~ {Tags:["Line"],brightness:{block:15,sky:15},block_state:{Name:"minecraft:air"},view_range:1024f,UUID:uuid("$uuid")}
+    end
+end
+
+clock testing
+    as @p[test>=1] at @s do test()
+end
+
+function refresh()
+    faces.i = 0
+    lines.i = 0
+    triangles.i = 0
+end
+
+function test()
+    unless @Interaction do create @Interaction
+    at @s ~ ~ ~
+        /tp @Interaction ~ ~ ~
+    end
+    as @Interaction
+        on attacker
+            @s.corner = 0
+            refresh()
+            @TriangleUnit.hide_triangle()
+            @Line.hide_line()
+        end
+        on target
+            at @s eyes do test_raytrace()
+        end
+
+        /data remove entity @s attack
+        /data remove entity @s interaction
+    end
+end
+
+function stop_testing()
+    @s.test = 0
+    @s.corner = 0
+    lines.i = 0
+    triangles.i = 0
+    /kill @Interaction
+    @TriangleUnit.hide_triangle()
+    @Line.hide_line()
+end
+
+function test_raytrace()
+    $step = 0.001
+    steps = 0
+    collided = False
+    while not collided at ^ ^ ^$step
+        steps++
+        unless block ~ ~ ~ air do collided = True
+        if steps >= 20000 then collided = True
+        if collided
+            if @s.test == $TestTriangle then test_triangle_callback()
+            if @s.test == $TestTriangleZneg then test_triangle_callback()
+            if @s.test == $TestLine then test_line_callback()
+        end
+    end
+end
+
+function test_triangle_callback()
+    @s.corner++
+    if @s.corner == 1
+        /particle end_rod
+        /tp @Position ~ ~ ~
+        <test_triangle.x1, test_triangle.y1, test_triangle.z1> = @Position.<pos>
+    end
+    if @s.corner == 2
+        /particle end_rod
+        /tp @Position ~ ~ ~
+        <test_triangle.x2, test_triangle.y2, test_triangle.z2> = @Position.<pos>
+    end
+    if @s.corner == 3
+        /particle end_rod
+        /tp @Position ~ ~ ~
+        <test_triangle.x3, test_triangle.y3, test_triangle.z3> = @Position.<pos>
+        if @s.test == $TestTriangle
+            draw_triangle(test_triangle.x1, test_triangle.y1, test_triangle.z1, test_triangle.x2, test_triangle.y2, test_triangle.z2, test_triangle.x3, test_triangle.y3, test_triangle.z3, -16711936)
+        end
+        if @s.test == $TestTriangleZneg
+            draw_triangle_z_negative(test_triangle.x1, test_triangle.y1, test_triangle.z1, test_triangle.x2, test_triangle.y2, test_triangle.z2, test_triangle.x3, test_triangle.y3, test_triangle.z3, -16711936)
+        end
+        @s.corner = 0
+    end
+end
+
+function draw_triangle(x1, y1, z1, x2, y2, z2, x3, y3, z3, color)
+    <dx1, dy1, dz1> = <x2, y2, z2> - <x1, y1, z1>
+    <dx2, dy2, dz2> = <x3, y3, z3> - <x1, y1, z1>
+    zx = dy1*dz2 - dz1*dy2
+    zy = dz1*dx2 - dx1*dz2
+    zz = dx1*dy2 - dy1*dx2
+
+    overflow = False
+    if abs(zx) > 46340950 then overflow = True
+    if abs(zy) > 46340950 then overflow = True
+    if abs(zz) > 46340950 then overflow = True
+    unless overflow do z_len = sqrt((zx/1000)^2 + (zy/1000)^2 + (zz/1000)^2)
+    if overflow do z_len = sqrt((zx/5000)^2 + (zy/5000)^2 + (zz/5000)^2)*5
+
+    <zx_norm, zy_norm, zz_norm> = <zx, zy, zz>/z_len
+    x_len = sqrt(dx1^2 + dy1^2 + dz1^2)
+    <xx_norm, xy_norm, xz_norm> = <dx1, dy1, dz1>*1000/x_len
+    yx = zy_norm*xz_norm - zz_norm*xy_norm
+    yy = zz_norm*xx_norm - zx_norm*xz_norm
+    yz = zx_norm*xy_norm - zy_norm*xx_norm
+
+    overflow = False
+    if abs(yx) > 46340950 then overflow = True
+    if abs(yy) > 46340950 then overflow = True
+    if abs(yz) > 46340950 then overflow = True
+    unless overflow do y_len = sqrt((yx/1000)^2 + (yy/1000)^2 + (yz/1000)^2)
+    if overflow do y_len = sqrt((yx/5000)^2 + (yy/5000)^2 + (yz/5000)^2)*5
+
+    <yx_norm, yy_norm, yz_norm> = <yx, yy, yz>/y_len
+
+    height = (dx2*yx_norm + dy2*yy_norm + dz2*yz_norm)/1000
+    shear = (dx2*xx_norm + dy2*xy_norm + dz2*xz_norm)/x_len
+
+    x_right = (yy_norm*zz_norm - yz_norm*zy_norm)/1000
+    y_right = (yz_norm*zx_norm - yx_norm*zz_norm)/1000
+    z_right = (yx_norm*zy_norm - yy_norm*zx_norm)/1000
+
+    x_up = (zy_norm*z_right - zz_norm*y_right)/1000
+    y_up = (zz_norm*x_right - zx_norm*z_right)/1000
+    z_up = (zx_norm*y_right - zy_norm*x_right)/1000
+
+    m00 = x_right*x_len/1000
+    m01 = (x_right*x_len/1000*shear + x_up*height)/1000
+    m10 = y_right*x_len/1000
+    m11 = (y_right*x_len/1000*shear + y_up*height)/1000
+    m20 = z_right*x_len/1000
+    m21 = (z_right*x_len/1000*shear + z_up*height)/1000
+
+    <t00, t10, t20> = <m00, m10, m20>*4
+    <t01, t11, t21> = <m01, m11, m21>*2
+    <t02, t12, t22> = <zx_norm, zy_norm, zz_norm>/2
+    <t03, t13, t23> = <m00, m10, m20>/5
+    with
+        $(i) = triangles.i*3
+    apply_triangle_transformation_uuid()
+
+    <t00, t10, t20> = (<m00, m10, m20> - <m01, m11, m21>)*4
+    <t01, t11, t21> = <m01, m11, m21>*2
+    <t02, t12, t22> = <zx_norm, zy_norm, zz_norm>/2
+    <t03, t13, t23> = (<m00, m10, m20>*2 + <m01, m11, m21>*3)/10
+    with
+        $(i) = triangles.i*3 + 1
+    apply_triangle_transformation_uuid()
+
+    <t00, t10, t20> = <m00, m10, m20>*4
+    <t01, t11, t21> = (<m01, m11, m21> - <m00, m10, m20>)*2
+    <t02, t12, t22> = <zx_norm, zy_norm, zz_norm>/2
+    <t03, t13, t23> = <m00, m10, m20>*7/10
+    with
+        $(i) = triangles.i*3 + 2
+    apply_triangle_transformation_uuid()
+    triangles.i++
+
+    as @p[test==$TestTriangle] do draw_triangle_debug()
+end
+
+function apply_triangle_transformation_uuid()
+    /execute as c-c-c-c-$(i) run function $namespace:apply_triangle_transformation
+end
+
+function draw_triangle_debug()
+    tell @s "------------------------------"
+    tell @s "x = {G\((dx1), (dy1), (dz1)\)"
+    tell @s "y = {G\((yx), (yy), (yz)\)"
+    tell @s "z = {G\((zx), (zy), (zz)\)"
+    tell @s ""
+
+    tell @s "|x| = {G(x_len)"
+    tell @s "|y| = {G(y_len)"
+    tell @s "|z| = {G(z_len)"
+    tell @s ""
+
+    tell @s "x/|x| = {G\((xx_norm), (xy_norm), (xz_norm)\)"
+    tell @s "y/|y| = {G\((yx_norm), (yy_norm), (yz_norm)\)"
+    tell @s "z/|z| = {G\((zx_norm), (zy_norm), (zz_norm)\)"
+    tell @s ""
+
+    tell @s "V_right = {G\((x_right), (y_right), (z_right)\)"
+    tell @s "V_up = {G\((x_up), (y_up), (z_up)\)"
+    tell @s ""
+
+    tell @s "R = {G\[(x_right), (x_up), (zx_norm)"
+    tell @s "      {G(y_right), (y_up), (zy_norm)"
+    tell @s "      {G(z_right), (z_up), (zz_norm)\]"
+    tell @s ""
+
+    tell @s "T = {G\[(m00), (m01), (zx_norm)"
+    tell @s "      {G(m10), (m11), (zy_norm)"
+    tell @s "      {G(m20), (m21), (zz_norm)\]"
+    tell @s ""
+end
+
+function draw_triangle_z_negative(x1, y1, z1, x2, y2, z2, x3, y3, z3, color)
+    x_max = x1
+    x_max_point = 1
+    if x2 > x_max
+        x_max = x2
+        x_max_point = 2
+    end
+    if x3 > x_max
+        x_max = x3
+        x_max_point = 3
+    end
+
+    x_min = x1
+    x_min_point = 1
+    if x2 < x_min
+        x_min = x2
+        x_min_point = 2
+    end
+    if x3 < x_min
+        x_min = x3
+        x_min_point = 3
+    end
+
+    x_mid_point = 6 - x_min_point - x_max_point
+
+    if x_mid_point == 1
+        swap = False
+
+        y_line = y2 + (y3 - y2)*(x1 - x2)/(x3 - x2)
+        if y1 > y_line and x_max_point == 3 then swap = True
+        if y1 < y_line and x_min_point == 3 then swap = True
+        if swap
+            <temp.x, temp.y, temp.z> = <x2, y2, z2>
+            <x2, y2, z2> = <x3, y3, z3>
+            <x3, y3, z3> = <temp.x, temp.y, temp.z>
+        end
+    end
+    if x_mid_point == 2
+        swap = False
+
+        y_line = y1 + (y3 - y1)*(x2 - x1)/(x3 - x1)
+        if y2 > y_line and x_max_point == 1 then swap = True
+        if y2 < y_line and x_min_point == 1 then swap = True
+        if swap
+            <temp.x, temp.y, temp.z> = <x1, y1, z1>
+            <x1, y1, z1> = <x3, y3, z3>
+            <x3, y3, z3> = <temp.x, temp.y, temp.z>
+        end
+    end
+    if x_mid_point == 3
+        swap = False
+
+        y_line = y1 + (y2 - y1)*(x3 - x1)/(x2 - x1)
+        if y3 > y_line and x_max_point == 2 then swap = True
+        if y3 < y_line and x_min_point == 2 then swap = True
+        if swap
+            <temp.x, temp.y, temp.z> = <x1, y1, z1>
+            <x1, y1, z1> = <x2, y2, z2>
+            <x2, y2, z2> = <temp.x, temp.y, temp.z>
+        end
+    end
+
+    draw_triangle(x1, y1, z1, x2, y2, z2, x3, y3, z3, color)
+end
+
+function test_line_callback()
+    @s.corner++
+    if @s.corner == 1
+        /particle end_rod
+        /tp @Position ~ ~ ~
+        <test_line.x1, test_line.y1, test_line.z1> = @Position.<pos>
+    end
+    if @s.corner == 2
+        /particle end_rod
+        /tp @Position ~ ~ ~
+        <test_line.x2, test_line.y2, test_line.z2> = @Position.<pos>
+
+        draw_line(test_line.x1, test_line.y1, test_line.z1, test_line.x2, test_line.y2, test_line.z2)
+        @s.corner = 0
+    end
+end
+
+function draw_line(x1, y1, z1, x2, y2, z2)
+    unless lines.i do lines.i = 0
+
+    <delx, dely, delz> = <x2, y2, z2> - <x1, y1, z1>
+    length_sq = delx^2 + dely^2 + delz^2
+    length = sqrt(length_sq)
+
+    with
+        $(i) = lines.i
+    do
+        /execute as d-d-d-d-$(i) run function $namespace:apply_line_transformation
+    end
+
+    lines.i++
+end
+
+$blocktypes = {
+    "grass": 0
+}
+
+function setup_renderer()
+    @p.playing = True
+
+    player.x = 0
+    player.y = 51000
+    player.z = 0
+    player.rot_x = 0
+    player.rot_y = 0
+    player.fov = 70
+    update_fov()
+    
+    screen.width = 12
+    screen.height = 12
+    /fill ~1 ~ ~ ~12 ~11 ~ black_concrete
+    /execute align xyz run tp @Position ~1 ~ ~
+
+    <screen.x, screen.y, screen.z> = @Position.<pos> + <12000, 12000, -100>
+    @Position.<pos> += <6000, 4000, -10000>
+    at @Position
+        /tp @p ~ ~ ~ 0 0
+        /tp @Position2 ~ ~ ~ 0 0
+    end
+
+    load_textures()
+    faces.count = 0
+    setblock(0, 50, 5, 0)
+    period = 0
+
+    update_rotation_matrix()
+end
+
+function load_textures()
+    grass.top = -16711936
+    grass.sidex = -8367057
+    grass.sidez = -6526160
+    grass.bottom = -10864087
+end
+
+function setblock(blockx, blocky, blockz, blocktype)
+    blockx *= 1000
+    blocky *= 1000
+    blockz *= 1000
+    blockxp = blockx+1000
+    blockyp = blocky+1000
+    blockzp = blockz+1000
+
+    for $blocktype, $blockid in $blocktypes.$items()
+        if blocktype == $blockid
+            define name block_name = "$blocktype"
+            top = block_name.top
+            sidex = block_name.sidex
+            sidez = block_name.sidez
+            bottom = block_name.bottom
+        end
+    end
+
+    with
+        $(faces_count) = faces.count
+    add_cube_face(blockx, blocky, blockz, blockxp, blockyp, blockz, sidez, True)
+    with
+        $(faces_count) = faces.count
+    add_cube_face(blockx, blocky, blockz, blockxp, blocky, blockzp, bottom, True)
+    with
+        $(faces_count) = faces.count
+    add_cube_face(blockx, blocky, blockz, blockx, blockyp, blockzp, sidex, True)
+    with
+        $(faces_count) = faces.count
+    add_cube_face(blockx, blocky, blockzp, blockxp, blockyp, blockzp, sidez, False)
+    with
+        $(faces_count) = faces.count
+    add_cube_face(blockx, blockyp, blockz, blockxp, blockyp, blockzp, top, False)
+    with
+        $(faces_count) = faces.count
+    add_cube_face(blockxp, blocky, blockz, blockxp, blockyp, blockzp, sidex, False)
+end
+
+function update_fov()
+    player.tan_fov = tan(player.fov)
+end
+
+function update_rotation_matrix()
+    cx = cos(player.rot_x)
+    cy = cos(player.rot_y)
+    sx = sin(player.rot_x)
+    sy = sin(player.rot_y)
+
+    <r00, r01, r02> = <cx, 0, sx>
+    <r10, r11, r12> = <-sx*sy/1000, cy, cx*sy/1000>
+    <r20, r21, r22> = <-sx*cy/1000, -sy, cx*cy/1000>
+
+    tell @a "R = {G\[(r00), (r01), (r02)"
+    tell @a "      {G(r10), (r11), (r12)"
+    tell @a "      {G(r20), (r21), (r22)\]"
+    tell @a ""
+end
+
+function get_projected_point(posx, posy, posz)
+    <dx3d, dy3d, dz3d> = <posx, posy, posz> - <player.x, player.y, player.z>
+
+    cam_x = dx3d*r00 + dy3d*r01 + dz3d*r02
+    cam_y = dx3d*r10 + dy3d*r11 + dz3d*r12
+    cam_z = dx3d*r20 + dy3d*r21 + dz3d*r22
+
+    point_visible = False
+    /execute if score Global cam_z matches ..0 run return 0
+    point_visible = True
+
+    div = cam_z*player.tan_fov/1000
+    x_screen = cam_x/div
+    y_screen = cam_y/div
+
+    x_pixel = screen.width*(1000 - x_screen)/2
+    y_pixel = screen.height*(1000 - y_screen)/2
+
+    if x_pixel < 0 then point_visible = False
+    if y_pixel < 0 then point_visible = False
+    if x_pixel > 12000 then point_visible = False
+    if y_pixel > 12000 then point_visible = False
+
+    x_pixel = screen.x - x_pixel
+    y_pixel = screen.y - y_pixel
+end
+
+function add_cube_face(x1, y1, z1, x2, y2, z2, color, back)
+    define name face = "face_$(faces_count)"
+
+    <face.x1, face.y1, face.z1> = <x1, y1, z1>
+    <face.x2, face.y2, face.z2> = <x2, y2, z2>
+    <face.mx, face.my, face.mz> = <(x1 + x2)/2, (y1 + y2)/2, (z1 + z2)/2>
+    sign = 1000 - back*2000
+
+    if x1 == x2
+        <face.nx, face.ny, face.nz> = <face.mx, face.my, face.mz> + <sign, 0, 0>
+
+        <face.l1x1, face.l1y1, face.l1z1> = <x1, y1, z1>
+        <face.l1x2, face.l1y2, face.l1z2> = <x1, y2, z1>
+
+        <face.l2x1, face.l2y1, face.l2z1> = <x1, y1, z1>
+        <face.l2x2, face.l2y2, face.l2z2> = <x1, y1, z2>
+
+        <face.l3x1, face.l3y1, face.l3z1> = <x1, y2, z1>
+        <face.l3x2, face.l3y2, face.l3z2> = <x1, y2, z2>
+
+        <face.l4x1, face.l4y1, face.l4z1> = <x1, y1, z2>
+        <face.l4x2, face.l4y2, face.l4z2> = <x1, y2, z2>
+
+        <face.tx1, face.ty1, face.tz1> = <x1, y1, z1>
+        <face.tx2, face.ty2, face.tz2> = <x1, y2, z1>
+        <face.tx3, face.ty3, face.tz3> = <x1, y1, z2>
+        <face.tx4, face.ty4, face.tz4> = <x1, y2, z2>
+    end
+    if y1 == y2
+        <face.nx, face.ny, face.nz> = <face.mx, face.my, face.mz> + <0, sign, 0>
+
+        <face.l1x1, face.l1y1, face.l1z1> = <x1, y1, z1>
+        <face.l1x2, face.l1y2, face.l1z2> = <x2, y1, z1>
+
+        <face.l2x1, face.l2y1, face.l2z1> = <x1, y1, z1>
+        <face.l2x2, face.l2y2, face.l2z2> = <x1, y1, z2>
+
+        <face.l3x1, face.l3y1, face.l3z1> = <x2, y1, z1>
+        <face.l3x2, face.l3y2, face.l3z2> = <x2, y1, z2>
+
+        <face.l4x1, face.l4y1, face.l4z1> = <x1, y1, z2>
+        <face.l4x2, face.l4y2, face.l4z2> = <x2, y1, z2>
+
+        <face.tx1, face.ty1, face.tz1> = <x1, y1, z1>
+        <face.tx2, face.ty2, face.tz2> = <x2, y1, z1>
+        <face.tx3, face.ty3, face.tz3> = <x1, y1, z2>
+        <face.tx4, face.ty4, face.tz4> = <x2, y1, z2>
+    end
+    if z1 == z2
+        <face.nx, face.ny, face.nz> = <face.mx, face.my, face.mz> + <0, 0, sign>
+
+        <face.l1x1, face.l1y1, face.l1z1> = <x1, y1, z1>
+        <face.l1x2, face.l1y2, face.l1z2> = <x2, y1, z1>
+
+        <face.l2x1, face.l2y1, face.l2z1> = <x1, y1, z1>
+        <face.l2x2, face.l2y2, face.l2z2> = <x1, y2, z1>
+
+        <face.l3x1, face.l3y1, face.l3z1> = <x2, y1, z1>
+        <face.l3x2, face.l3y2, face.l3z2> = <x2, y2, z1>
+
+        <face.l4x1, face.l4y1, face.l4z1> = <x1, y2, z1>
+        <face.l4x2, face.l4y2, face.l4z2> = <x2, y2, z1>
+
+        <face.tx1, face.ty1, face.tz1> = <x1, y1, z1>
+        <face.tx2, face.ty2, face.tz2> = <x2, y1, z1>
+        <face.tx3, face.ty3, face.tz3> = <x1, y2, z1>
+        <face.tx4, face.ty4, face.tz4> = <x2, y2, z1>
+    end
+
+    face.color = color
+    faces.count++
+end
+
+function render_cube_face()
+    define name face = "face_$(faces_i)"
+
+    if transparent
+        render_line(face.l1x1, face.l1y1, face.l1z1, face.l1x2, face.l1y2, face.l1z2)
+        render_line(face.l2x1, face.l2y1, face.l2z1, face.l2x2, face.l2y2, face.l2z2)
+        render_line(face.l3x1, face.l3y1, face.l3z1, face.l3x2, face.l3y2, face.l3z2)
+        render_line(face.l4x1, face.l4y1, face.l4z1, face.l4x2, face.l4y2, face.l4z2)
+    end
+    unless transparent
+        <pmx, pmy, pmz> = (<face.mx, face.my, face.mz> - <player.x, player.y, player.z>)/100
+        <pnx, pny, pnz> = (<face.nx, face.ny, face.nz> - <player.x, player.y, player.z>)/100
+
+        pmsq = pmx^2 + pmy^2 + pmz^2
+        pnsq = pnx^2 + pny^2 + pnz^2
+
+        handled = False
+        if pmsq + 100 > pnsq
+            handled = True
+            render_line(face.l1x1, face.l1y1, face.l1z1, face.l1x2, face.l1y2, face.l1z2)
+            render_line(face.l2x1, face.l2y1, face.l2z1, face.l2x2, face.l2y2, face.l2z2)
+            render_line(face.l3x1, face.l3y1, face.l3z1, face.l3x2, face.l3y2, face.l3z2)
+            render_line(face.l4x1, face.l4y1, face.l4z1, face.l4x2, face.l4y2, face.l4z2)
+            render_triangle(face.tx1, face.ty1, face.tz1, face.tx2, face.ty2, face.tz2, face.tx3, face.ty3, face.tz3, face.color)
+            render_triangle(face.tx2, face.ty2, face.tz2, face.tx3, face.ty3, face.tz3, face.tx4, face.ty4, face.tz4, face.color)
+        end
+        unless handled
+            for lines.i = lines.i to lines.i + 3
+                with
+                    $(lines_i) = lines.i
+                do
+                    /execute as d-d-d-d-$(lines_i) run function $namespace:hide_line
+                end
+            end
+            for triangles.i = triangles.i to triangles.i + 1
+                unit_i = triangles.i * 3
+                with
+                    $(i0) = unit_i
+                    $(i1) = unit_i + 1
+                    $(i2) = unit_i + 2
+                do
+                    /execute as c-c-c-c-$(i0) run function $namespace:hide_triangle
+                    /execute as c-c-c-c-$(i1) run function $namespace:hide_triangle
+                    /execute as c-c-c-c-$(i2) run function $namespace:hide_triangle
+                end
+            end
+        end
+    end
+end
+
+function toggle_transparency()
+    transparent = 1 - transparent
+    if transparent
+        @TriangleUnit.hide_triangle()
+    end
+end
+
+function hide_line_if_invisible()
+    unless point_visible
+        with
+            $(lines_i) = lines.i
+        do
+            /execute as d-d-d-d-$(lines_i) run function $namespace:hide_line
+        end
+    end
+end
+
+function hide_triangle_if_invisible()
+    unless point_visible
+        unit_i = triangles.i * 3
+        with
+            $(i0) = unit_i
+            $(i1) = unit_i + 1
+            $(i2) = unit_i + 2
+        do
+            /execute as c-c-c-c-$(i0) run function $namespace:hide_triangle
+            /execute as c-c-c-c-$(i1) run function $namespace:hide_triangle
+            /execute as c-c-c-c-$(i2) run function $namespace:hide_triangle
+        end
+    end
+end
+
+function render_line(x1, y1, z1, x2, y2, z2)
+    if True
+        get_projected_point(x1, y1, z1)
+        /execute unless score Global point_visible matches 1 run return 0
+        x1_screen = x_pixel
+        y1_screen = y_pixel
+        get_projected_point(x2, y2, z2)
+        /execute unless score Global point_visible matches 1 run return 0
+        x2_screen = x_pixel
+        y2_screen = y_pixel
+
+        draw_line(x1_screen, y1_screen, screen.z, x2_screen, y2_screen, screen.z)
+    end
+    hide_line_if_invisible()
+end
+
+function render_triangle(x1, y1, z1, x2, y2, z2, x3, y3, z3, color)
+    if True
+        get_projected_point(x1, y1, z1)
+        /execute unless score Global point_visible matches 1 run return 0
+        x1_screen = x_pixel
+        y1_screen = y_pixel
+        get_projected_point(x2, y2, z2)
+        /execute unless score Global point_visible matches 1 run return 0
+        x2_screen = x_pixel
+        y2_screen = y_pixel
+        get_projected_point(x3, y3, z3)
+        /execute unless score Global point_visible matches 1 run return 0
+        x3_screen = x_pixel
+        y3_screen = y_pixel
+        
+        draw_triangle_z_negative(x1_screen, y1_screen, screen.z, x2_screen, y2_screen, screen.z, x3_screen, y3_screen, screen.z, color)
+    end
+    hide_triangle_if_invisible()
+end
+
+clock rendering
+    as @p[playing] at @s
+        period++
+        if period == 2
+            period = 0
+            handle_user_input()
+        end
+    end
+end
+
+function render()
+    refresh()
+
+    for faces.i = 0 to faces.count
+        with
+            $(faces_i) = faces.i
+        render_cube_face()
+    end
+    for faces.i = faces.count to faces.prev_count
+        with
+            $(faces_i) = faces.i
+        do
+            /execute as d-d-d-d-$(faces_i) run function $namespace:hide_line
+        end
+    end
+    faces.prev_count = faces.count
+end
+
+define @Player = @Player
+    function handle_user_input()
+        delta_rx = @s.rx/300
+        delta_ry = @s.ry/300
+        <dx, dy, dz> = @s.<pos> - @Position2.<pos>
+        /tp @s @Position2
+
+        rotate_camera = False
+        unless delta_rx == 0 then rotate_camera = True
+        unless delta_ry == 0 then rotate_camera = True
+        if rotate_camera then rotate_camera(delta_rx, delta_ry)
+
+        move_local = False
+        unless dx == 0 then move_local = True
+        unless dz == 0 then move_local = True
+        if move_local then move_local(dx*2, dz*2)
+
+        unless dy == 0 then player.y += dy
+
+        render()
+    end
+end
+
+function move_local(x, z)
+    cx = cos(player.rot_x)
+    sx = sin(player.rot_x)
+    player.x += (x*cx - z*sx)/1000
+    player.z += (x*sx + z*cx)/1000
+end
+
+function rotate_camera(rx, ry)
+    player.rot_x += rx
+    if player.rot_x < 0 then player.rot_x += 360
+    if player.rot_x >= 360 then player.rot_x -= 360
+
+    player.rot_y += ry
+    if player.rot_y < -90 then player.rot_y = -90
+    if player.rot_y > 90 then player.rot_y = 90
+
+    update_rotation_matrix()
+end

@@ -1,0 +1,229 @@
+dir "D:\Program Files (x86)\minecraft\.minecraft\saves\Snake Game in Dialog"
+desc "Play snake game with the new /dialog command"
+import common
+
+reset
+    enter_world = False
+end
+
+$up = 0
+$down = 1
+$left = 2
+$right = 3
+
+$exit = 1000
+$settings = 1001
+
+function start_game()
+    /scoreboard players enable @s click
+    /scoreboard players enable @s speed
+    @s.speed = 1
+
+    with
+        $(uuid) = @s.{UUID}
+    do
+        /data modify storage $namespace "$(uuid)".snake_pixels set value [{i:0,j:0}]
+    end
+
+    for i = 0 to 19
+        for j = 0 to 19
+            with
+                $(i) = i
+                $(j) = j
+            do
+                define name pixel = "pixel_$(i)_$(j)"
+                pixel.pixels = 0
+            end
+        end
+    end
+    @s.i = result
+        /random value 6..13
+    @s.j = result
+        /random value 6..13
+    @s.x = result
+        /random value 0..19
+    @s.y = result
+        /random value 0..19
+    @s.score = 0
+    @s.click = result
+        /random value 1..400
+    @s.gameover = False
+    @s.ingame = True
+end
+
+function update()
+    i = @s.i
+    j = @s.j
+
+    if @s.direction == $up then @s.i--
+    if @s.direction == $down then @s.i++
+    if @s.direction == $left then @s.j--
+    if @s.direction == $right then @s.j++
+    
+    if @s.i > 19 then @s.gameover = True
+    if @s.i < 0 then @s.gameover = True
+    if @s.j > 19 then @s.gameover = True
+    if @s.j < 0 then @s.gameover = True
+
+    if @s.i == @s.x and @s.j == @s.y
+        @s.x = result
+            /random value 0..19
+        @s.y = result
+            /random value 0..19
+        @s.score++
+        grow = True
+    end
+
+    with
+        $(i) = @s.i
+        $(j) = @s.j
+    do
+        define name pixel = "pixel_$(i)_$(j)"
+        if pixel.pixels == 1 then @s.gameover = True
+
+        unless @s.gameover
+            pixel.pixels = 1
+
+            with
+                $(uuid) = @s.{UUID}
+            do
+                /data modify storage $namespace "$(uuid)".snake_pixels append value {i:$(i),j:$(j)}
+                i = result
+                    /data get storage $namespace "$(uuid)".snake_pixels[0].i
+                j = result
+                    /data get storage $namespace "$(uuid)".snake_pixels[0].j
+                unless grow
+                    /data remove storage $namespace "$(uuid)".snake_pixels[0]
+                end
+            end
+
+            if grow
+                grow = False
+            end
+
+            with
+                $(i) = i
+                $(j) = j
+            do
+                define name pixel = "pixel_$(i)_$(j)"
+                pixel.pixels = 0
+            end
+        end
+    end
+end
+
+function display()
+    update()
+    unless @s.gameover
+        /data modify storage $namespace:global args.buttons set value []
+        for i = 0 to 19
+            for j = 0 to 19
+                index = i * 20 + j + 1
+                with
+                    $(i) = i
+                    $(j) = j
+                    $(index) = index
+                do
+                    define name pixel = "pixel_$(i)_$(j)"
+                    /data modify storage $namespace:global args.buttons append value {label:" ",width:20,on_click:{action:run_command,command:"trigger click set $(index)"}}
+                    if pixel.pixels == 0
+                        /data modify storage $namespace:global args.buttons[-1].label set value " "
+                    end
+                    if pixel.pixels == 1
+                        /data modify storage $namespace:global args.buttons[-1].label set value "█"
+                    end
+                    if i == @s.x and j == @s.y
+                        /data modify storage $namespace:global args.buttons[-1].label set value {text:"█",color:green}
+                    end
+                end
+            end
+        end
+
+        /data modify storage $namespace:global args.buttons append value {label:"Quit Game",width:70,on_click:{action:run_command,command:"trigger click set $exit"}}
+        /data modify storage $namespace:global args.buttons append value {label:"Settings",width:70,on_click:{action:run_command,command:"trigger click set $settings"}}
+
+        with
+            $(score) = @s.score
+        do
+            /dialog show @s {type:multi_action,columns:20,title:"Score: $(score)",actions:$(buttons)}
+        end
+    end
+end
+
+clock main
+    unless enter_world if @Player
+        enter_world = True
+        /scoreboard objectives add click trigger
+        /scoreboard objectives add speed trigger
+        tell @a "{RMake sure that you've activated the 'Open to LAN' option before starting the game!"
+        /tellraw @a {"text":"[Start Game]","color":"green","click_event":{"action":"run_command","command":"/function $namespace:start_game"}}
+    end
+
+    as @Player[gameover]
+        @s.ingame = False
+        @s.gameover = False
+        with
+            $(score) = @s.score
+        do
+            /dialog show @s {type:notice,title:"Score: $(score)",body:[{type:plain_message, contents:{text:"GAME OVER!",color:red}}]}
+        end
+    end
+
+    as @Player[ingame]
+        @s.tick++
+        if @s.click > 0
+            if @s.click < 1000
+                handle_click()
+                @s.click = 0
+                @s.tick = @s.period
+                /scoreboard players enable @s click
+            end
+            if @s.click == $exit
+                @s.ingame = False
+                @s.click = 0
+                @s.tick = 0
+                /scoreboard players enable @s click
+                /dialog clear @s
+            end
+            if @s.click == $settings
+                @s.click = 0
+                @s.tick = @s.period + 1
+                /dialog show @s {type:simple_input_form,title:"Settings",inputs:[{type:number_range,key:speed,label:"Speed:",start:1,end:8,steps:7}],action:{id:"test:input",label:Done,on_submit:{type:command_template,template:"trigger speed set $(speed)"}}}
+            end
+        end
+        if @s.speed > 0
+            @s.period = 11 - @s.speed
+            @s.speed = 0
+            @s.tick = 0
+            /scoreboard players enable @s speed
+            /scoreboard players enable @s click
+        end
+        if @s.tick == @s.period
+            @s.tick = 0
+            display()
+        end
+    end
+end
+
+function handle_click()
+    index = @s.click - 1
+    i = index / 20
+    j = index % 20
+
+    if i < j and i < 19 - j
+        unless @s.direction == $down then @s.direction = $up
+        if @s.direction == $down then @s.gameover = True
+    end
+    if i > j and i > 19 - j
+        unless @s.direction == $up then @s.direction = $down
+        if @s.direction == $up then @s.gameover = True
+    end
+    if j < i and j < 19 - i
+        unless @s.direction == $right then @s.direction = $left
+        if @s.direction == $right then @s.gameover = True
+    end
+    if j > i and j > 19 - i
+        unless @s.direction == $left then @s.direction = $right
+        if @s.direction == $left then @s.gameover = True
+    end
+end

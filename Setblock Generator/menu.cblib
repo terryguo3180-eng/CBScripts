@@ -1,0 +1,260 @@
+macro $clear_screen()
+    tell @s "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n"
+end
+
+function main_menu()
+    $clear_screen()
+    unless @s.detect_click
+        tell @s "MCEdit: {G[\[Select Region\]](call select_region){- {C[\[Options\]](call options_menu) {B[\[Help\]](https://docs.google.com/document/d/13jC-XnCvyyaTaVWAqNc3Gyqu6JEOWAa-xGfhFC8AU50/edit?usp=sharing)"
+    end
+    if @s.detect_click
+        tell @s "MCEdit: {R[\[Deselect\]](call deselect){- {C[\[Options\]](call options_menu) {B[\[Help\]](https://docs.google.com/document/d/13jC-XnCvyyaTaVWAqNc3Gyqu6JEOWAa-xGfhFC8AU50/edit?usp=sharing)"
+    end
+    if @s.nudge
+        tell @s "Selection{w: {G[\[Nudge\]](call toggle_nudge) {C[\[Up\]](call move_up) [\[Down\]](call move_down) [\[Left\]](call move_left) [\[Right\]](call move_right) [\[Forward\]](call move_forward) [\[Backward\]](call move_backward)"
+    end
+    unless @s.nudge
+        tell @s "Selection{w: {R[\[Stop Nudging\]](call toggle_nudge) {C[\[Up\]](call move_up) [\[Down\]](call move_down) [\[Left\]](call move_left) [\[Right\]](call move_right) [\[Forward\]](call move_forward) [\[Backward\]](call move_backward)"
+    end
+    tell @s "Actions: {G[\[Clone\]](call clone_menu) {y[\[Fill\]](call fill_menu) {Y[\[Replace\]](call replace_menu) {C[\[Randomize\]](call randomize_menu) {M[\[Plugin\]](call plugins_menu)   {R[\[Delete\]](call delete)"
+end
+
+function options_menu()
+    $clear_screen()
+    if @s.raycast_select
+        tell @s "Cursor Mode: {y[\[Raycast\]](call toggle_raycast_select)"
+        if @s.select_inside
+            tell @s "Select Inside Block: {G[\[On\]](call toggle_select_inside)"
+        end
+        unless @s.select_inside
+            tell @s "Select Inside Block: {R[\[Off\]](call toggle_select_inside)"
+        end
+    end
+    unless @s.raycast_select
+        tell @s "Cursor Mode: {y[\[Floating\]](call toggle_raycast_select)"
+        tell @s "Cursor Range: (@s.cursor_range) {w[\[Modify...\]](call type_cursor_range)"
+    end
+    tell @s "{R{D[\[Exit\]](call main_menu)"
+end
+
+function toggle_raycast_select()
+    handled = False
+    if @s.raycast_select
+        @s.raycast_select = False
+        @s.cursor_range = @s.last_cursor_range
+        handled = True
+    end
+    unless @s.raycast_select and handled
+        @s.raycast_select = True
+        @s.last_cursor_range = @s.cursor_range
+        @s.cursor_range = 200
+    end
+    options_menu()
+end
+
+function toggle_select_inside()
+    handled = False
+    if @s.select_inside
+        @s.select_inside = False
+        handled = True
+    end
+    unless @s.select_inside and handled
+        @s.select_inside = True
+    end
+    options_menu()
+end
+
+macro $type_cursor_range_menu()
+    $clear_screen()
+    if @s.cursor_range == 0
+        tell @s "Type in the cursor range:"
+    end
+    unless @s.cursor_range == 0
+        tell @s "Type in the cursor range: (@s.cursor_range)"
+    end
+    tell @s "{C[\[1\]](call cursor_range_digit_1) [\[2\]](call cursor_range_digit_2) [\[3\]](call cursor_range_digit_3) [\[4\]](call cursor_range_digit_4) [\[5\]](call cursor_range_digit_5) [\[6\]](call cursor_range_digit_6) [\[7\]](call cursor_range_digit_7) [\[8\]](call cursor_range_digit_8) [\[9\]](call cursor_range_digit_9) [\[0\]](call cursor_range_digit_0) {R[\[Backspace\]](call cursor_range_backspace)"
+    tell @s "{D{R[\[Cancel\]](call cursor_range_cancel) {G[\[Enter\]](call cursor_range_enter)"
+end
+
+function type_cursor_range()
+    @s.last_cursor_range = @s.cursor_range
+    @s.cursor_range = 0
+    @s.detect_click = False
+    /kill @CursorDisplay
+    /kill @Cursor
+    $type_cursor_range_menu()
+end
+
+function cursor_range_digit_1()
+    @s.cursor_range *= 10
+    @s.cursor_range += 1
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_2()
+    @s.cursor_range *= 10
+    @s.cursor_range += 2
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_3()
+    @s.cursor_range *= 10
+    @s.cursor_range += 3
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_4()
+    @s.cursor_range *= 10
+    @s.cursor_range += 4
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_5()
+    @s.cursor_range *= 10
+    @s.cursor_range += 5
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_6()
+    @s.cursor_range *= 10
+    @s.cursor_range += 6
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_7()
+    @s.cursor_range *= 10
+    @s.cursor_range += 7
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_8()
+    @s.cursor_range *= 10
+    @s.cursor_range += 8
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_9()
+    @s.cursor_range *= 10
+    @s.cursor_range += 9
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_digit_0()
+    @s.cursor_range *= 10
+    if @s.cursor_range >= 100
+        @s.cursor_range = 100
+        cursor_range_enter()
+    end
+    unless @s.cursor_range >= 100
+        $type_cursor_range_menu()
+    end
+end
+
+function cursor_range_backspace()
+    @s.cursor_range /= 10
+    $type_cursor_range_menu()
+end
+
+function cursor_range_enter()
+    @s.detect_click = True
+    if @s.cursor_range == 0
+        @s.cursor_range = @s.last_cursor_range
+    end
+    options_menu()
+end
+
+function cursor_range_cancel()
+    @s.detect_click = True
+    @s.cursor_range = @s.last_cursor_range
+    options_menu()
+end
+
+function select_region()
+    @s.detect_click = True
+    main_menu()
+end
+
+function deselect()
+    @s.detect_click = False
+    /kill @Cursor
+    /kill @CursorDisplay
+    main_menu()
+end
+
+function fill_menu()
+    $clear_screen()
+    tell @s "Use {w[/setblock 0 0 0 minecraft:<block>](//setblock 0 0 0 minecraft:){- to pick the filler block."
+    tell @s "{R{D[\[Exit\]](call exit_fill)"
+    @s.state = $FillWait
+end
+
+function exit_fill()
+    @s.state = $Pick2
+    main_menu()
+end
+
+function toggle_nudge()
+    handled = False
+    unless @s.nudge
+        @s.state = $Nudge
+        handled = True
+    end
+    if @s.state == $Nudge unless handled
+        @s.state = $Pick2
+    end
+    main_menu()
+end

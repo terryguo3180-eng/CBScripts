@@ -1,0 +1,27 @@
+define @Interaction = @Entity[type=interaction,limit=1,sort=nearest]
+    create {width: 8, height: 8}
+end
+
+macro $click_detector_main()
+    as @Player
+        if @s.detect_click at @s
+            unless @Interaction do create @Interaction
+            /tp @Interaction ~ ~-4 ~
+        end
+        unless @s.detect_click at @s
+            /kill @Interaction
+        end
+
+        at @s as @Interaction
+            on attacker
+                $leftclick_callback()
+            end
+            on target
+                $rightclick_callback()
+            end
+
+            /data remove entity @s attack
+            /data remove entity @s interaction
+        end
+    end
+end

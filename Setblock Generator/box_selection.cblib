@@ -1,0 +1,483 @@
+import common
+import raytrace
+import click_detector
+import math
+
+$Closed = 0
+$Selecting = 1
+$Pick1 = 2
+$Pick2 = 3
+$FillWait = 4
+$Nudge = 5
+
+
+@SelectionBox = @BlockDisplay[tag=selection_box]
+
+define @Cursor = @Marker[tag=cursor]
+    create {Tags: ["cursor"]}
+end
+define @Corner1 = @Marker[tag=corner1]
+    create {Tags: ["corner1"]}
+end
+define @Corner2 = @Marker[tag=corner2]
+    create {Tags: ["corner2"]}
+end
+define @BoxEdge = @BlockDisplay[tag=box_edge]
+    create {
+        brightness: {block:15, sky:15},
+        teleport_duration: 0,
+        interpolation_duration: 0,
+        view_range: 1024f,
+        transformation: {
+            left_rotation: [0f, 0f, 0f, 1f],
+            translation: [0f, 0f, 0f],
+            right_rotation: [0f, 0f, 0f, 1f],
+            scale:[0f, 0f, 0f]
+        },
+        block_state: {Name: "minecraft:white_concrete"},
+        Glowing: 1b,
+        Tags: ["box", "box_edge"]
+    }
+end
+define @Segment = @BlockDisplay[tag=segment]
+    create {
+        brightness: {block:15, sky:15},
+        teleport_duration: 0,
+        interpolation_duration: 0,
+        view_range: 1024f,
+        transformation: {
+            left_rotation: [0f, 0f, 0f, 1f],
+            translation: [0f, 0f, 0f],
+            right_rotation: [0f, 0f, 0f, 1f],
+            scale:[0f, 0f, 0f]
+        },
+        block_state: {Name: "minecraft:white_concrete"},
+        Glowing: 1b,
+        Tags: ["box", "segment"]
+    }
+end
+@CursorDisplay = @BlockDisplay[tag=cursor_display]
+@Corner1Display = @BlockDisplay[tag=corner1_display]
+@Corner2Display = @BlockDisplay[tag=corner2_display]
+
+macro $get_structure_bound()
+    handled = False
+    unless @Corner1
+        main_menu()
+        tell @s "{RYou must select a region first."
+        handled = True
+    end
+    unless @Corner2
+        main_menu()
+        tell @s "{RYou must select a region first."
+        handled = True
+    end
+    unless handled
+        at @Corner1
+            unless loaded
+                main_menu()
+                tell @s "{RPart of the region is not loaded."
+                handled = True
+            end
+            <x0, y0, z0> = here
+        end
+        at @Corner2
+            unless loaded
+                main_menu()
+                tell @s "{RPart of the region is not loaded."
+                handled = True
+            end
+            <x1, y1, z1> = here
+        end
+        unless handled
+            xmin = min(x0, x1)
+            ymin = min(y0, y1)
+            zmin = min(z0, z1)
+            xmax = x0 + x1 - xmin
+            ymax = y0 + y1 - ymin
+            zmax = z0 + z1 - zmin
+            <dx, dy, dz> = <xmax, ymax, zmax> - <xmin, ymin, zmin> + <1, 1, 1>
+            struct_size = dx * dy * dz
+        end
+    end
+end
+
+macro $clear_selection()
+    /kill @Cursor
+    /kill @Corner1
+    /kill @Corner2
+    /kill @BoxEdge
+    /kill @CursorDisplay
+    /kill @Corner1Display
+    /kill @Corner2Display
+    main_menu()
+    tell @s "{MSelection cleared."
+end
+
+macro $raytrace_filter()
+    if @s.raycast_select unless block ~ ~ ~ air do handled = True
+    if step > @s.raytrace_steps then handled = True
+end
+
+macro $raytrace_callback()
+    if @s.select_inside
+        /tp @Cursor ~ ~ ~
+    end
+    unless @s.select_inside
+        /tp @Cursor ^ ^ ^-0.1
+    end
+end
+
+macro $leftclick_callback()
+    at @s eyes
+        $raytrace(0.1)
+    end
+    handled = False
+    if @s.state == $Selecting
+        $set_corner1()
+        @s.state = $Pick1
+        handled = True
+    end
+    if @s.state == $Pick1 unless handled
+        $set_corner2()
+        @s.state = $Pick2
+        handled = True
+    end
+    if @s.state == $Pick2 unless handled
+        $clear_selection()
+        create @Cursor
+        at @s eyes
+            $raytrace(0.1)
+        end
+        $set_corner1()
+        @s.state = $Pick1
+        handled = True
+    end
+end
+
+macro $rightclick_callback()
+    $clear_selection()
+    @s.state = $Selecting
+end
+
+macro $update_cursor()
+    @s.raytrace_steps = @s.cursor_range * 10
+
+    unless @Cursor do create @Cursor
+
+    at @s eyes
+        $raytrace(0.1)
+    end
+
+    as @Cursor at @s align xyz at ~-0.025 ~-0.025 ~-0.025
+        /tp @s ~ ~ ~
+        unless @CursorDisplay
+            $draw_block("white", "cursor_display")
+        end
+        /tp @CursorDisplay ~ ~ ~
+    end
+
+    if @s.state == $Pick1 at @Cursor ~0.025 ~0.025 ~0.025 align xyz
+        as @CursorDisplay
+            /data modify entity @s block_state.Name set value "yellow_concrete"
+            /team leave @s
+            /team join yellow
+        end
+        /kill @Corner2
+        as create @Corner2
+            /tp @s ~ ~ ~
+        end
+
+        handled = False
+        <cursor_pos> = here
+        if <last_cursor_pos> == <cursor_pos>
+            handled = True
+        end
+        unless handled do $create_selection_box()
+        <last_cursor_pos> = here
+    end
+
+    if @s.state == $Pick2
+        as @CursorDisplay
+            /data modify entity @s block_state.Name set value "white_concrete"
+            /team leave @s
+            /team join white
+        end
+    end
+end
+
+macro $set_corner1()
+    /kill @Corner1
+    at @Cursor align xyz
+        as create @Corner1
+            /tp @s ~ ~ ~
+        end
+
+        /kill @Corner1Display
+        at ~-0.025 ~-0.025 ~-0.025
+            $draw_block("lime", "corner1_display")
+        end
+
+        <x0, y0, z0> = here
+        main_menu()
+        tell @s "{MFirst position set to \((x0), (y0), (z0)\)."
+    end
+    $create_selection_box()
+end
+
+macro $set_corner2()
+    /kill @Corner2
+    at @Cursor align xyz
+        as create @Corner2
+            /tp @s ~ ~ ~
+        end
+
+        /kill @Corner2Display
+        at ~-0.025 ~-0.025 ~-0.025
+            $draw_block("red", "corner2_display")
+        end
+
+        <x1, y1, z1> = here
+        at @Corner1
+            <x0, y0, z0> = here
+            dx = abs(x1 - x0) + 1
+            dy = abs(y1 - y0) + 1
+            dz = abs(z1 - z0) + 1
+            struct_size = dx * dy * dz
+            main_menu()
+            tell @s "{MSecond position set to \((x1), (y1), (z1)\) \((struct_size)\)."
+        end
+    end
+    $create_selection_box()
+end
+
+macro $create_selection_box()
+    /kill @SelectionBox
+    if @Corner1 and @Corner2
+        $draw_box("white", "selection_box")
+    end
+end
+
+macro $draw_block($edge_color, $tag)
+    $material = $"edge_color + '_concrete'"
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [1.05f,0.05f,0.05f]
+        /data modify entity @s transformation.translation set value [0f,0f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [1.05f,0.05f,0.05f]
+        /data modify entity @s transformation.translation set value [0f,1f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [1.05f,0.05f,0.05f]
+        /data modify entity @s transformation.translation set value [0f,0f,1f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [1.05f,0.05f,0.05f]
+        /data modify entity @s transformation.translation set value [0f,1f,1f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,1.05f,0.05f]
+        /data modify entity @s transformation.translation set value [0f,0f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,1.05f,0.05f]
+        /data modify entity @s transformation.translation set value [1f,0f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,1.05f,0.05f]
+        /data modify entity @s transformation.translation set value [0f,0f,1f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,1.05f,0.05f]
+        /data modify entity @s transformation.translation set value [1f,0f,1f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,0.05f,1.05f]
+        /data modify entity @s transformation.translation set value [0f,0f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,0.05f,1.05f]
+        /data modify entity @s transformation.translation set value [1f,0f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,0.05f,1.05f]
+        /data modify entity @s transformation.translation set value [0f,1f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+    as create @BoxEdge
+        /data modify entity @s transformation.scale set value [0.05f,0.05f,1.05f]
+        /data modify entity @s transformation.translation set value [1f,1f,0f]
+        /data modify entity @s block_state.Name set value "$material"
+        /team join $edge_color
+        /tag @s add $tag
+    end
+end
+
+macro $draw_box($edge_color, $tag)
+    $material = $"edge_color + '_concrete'"
+    $get_structure_bound()
+
+    at <xmin, ymin, zmin> at ~-0.025 ~-0.025 ~-0.025
+        <tx, ty, tz> = <xmax + 1, ymax + 1, zmax + 1> - <xmin, ymin, zmin>
+        <sx, sy, sz> = <tx, ty, tz> * 1000 + <50, 50, 50>
+
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0f,0.05f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[0] float 0.001 run scoreboard players get Global sx
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0f,0.05f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[0] float 0.001 run scoreboard players get Global sx
+            /execute store result entity @s transformation.translation[1] float 1 run scoreboard players get Global ty
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0f,0.05f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[0] float 0.001 run scoreboard players get Global sx
+            /execute store result entity @s transformation.translation[2] float 1 run scoreboard players get Global tz
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0f,0.05f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[0] float 0.001 run scoreboard players get Global sx
+            /execute store result entity @s transformation.translation[1] float 1 run scoreboard players get Global ty
+            /execute store result entity @s transformation.translation[2] float 1 run scoreboard players get Global tz
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[1] float 0.001 run scoreboard players get Global sy
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[1] float 0.001 run scoreboard players get Global sy
+            /execute store result entity @s transformation.translation[0] float 1 run scoreboard players get Global tx
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[1] float 0.001 run scoreboard players get Global sy
+            /execute store result entity @s transformation.translation[2] float 1 run scoreboard players get Global tz
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0f,0.05f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[1] float 0.001 run scoreboard players get Global sy
+            /execute store result entity @s transformation.translation[0] float 1 run scoreboard players get Global tx
+            /execute store result entity @s transformation.translation[2] float 1 run scoreboard players get Global tz
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0.05f,0f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[2] float 0.001 run scoreboard players get Global sz
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0.05f,0f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[2] float 0.001 run scoreboard players get Global sz
+            /execute store result entity @s transformation.translation[0] float 1 run scoreboard players get Global tx
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0.05f,0f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[2] float 0.001 run scoreboard players get Global sz
+            /execute store result entity @s transformation.translation[1] float 1 run scoreboard players get Global ty
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+        as create @BoxEdge
+            /data modify entity @s transformation.scale set value [0.05f,0.05f,0f]
+            /data modify entity @s transformation.translation set value [0f,0f,0f]
+            /execute store result entity @s transformation.scale[2] float 0.001 run scoreboard players get Global sz
+            /execute store result entity @s transformation.translation[0] float 1 run scoreboard players get Global tx
+            /execute store result entity @s transformation.translation[1] float 1 run scoreboard players get Global ty
+            /data modify entity @s block_state.Name set value "$material"
+            /team join $edge_color
+            /tag @s add $tag
+        end
+    end
+end
+
+macro $box_selection_main()
+    as @Player[detect_click] do $update_cursor()
+end
+
+reset
+    @a.state = $Selecting
+    as @a do $clear_selection()
+    /team add red "red"
+    /team add lime "lime"
+    /team add yellow "yellow"
+    /team add gray "gray"
+    /team modify red color red
+    /team modify lime color green
+    /team modify yellow color yellow
+    /team modify gray color gray
+end

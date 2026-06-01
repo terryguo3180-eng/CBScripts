@@ -1,0 +1,532 @@
+dir "D:\Program Files (x86)\minecraft\.minecraft\versions\1.21-Fabric 0.16.14\saves\New World"
+desc "Realistic portals in vanilla minecraft."
+scale 1000
+
+import common
+import randint.py
+import block_textures.py
+
+define @Interaction = @Entity[type=interaction]
+    create {width:5, height:5}
+end
+
+@nearest_interaction = @Interaction[sort=nearest,limit=1]
+@PortalPixel = @Entity[type=text_display,tag=PortalPixel]
+
+define @PortalPixel_ZP = @Entity[type=text_display,tag=PortalPixel_ZP]
+    create {Tags:["PortalPixel","PortalPixel_ZP"],transformation:[0.5f,0f,0f,0.025f,0f,0.227275f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f],background:0,text:"\" \""}
+end
+define @PortalPixel_XP = @Entity[type=text_display,tag=PortalPixel_XP]
+    create {Tags:["PortalPixel","PortalPixel_XP"],transformation:[0.5f,0f,0f,-0.0375f,0f,0.227275f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f],background:0,text:"\" \"",Rotation:[-90f,0f]}
+end
+define @PortalPixel_YP = @Entity[type=text_display,tag=PortalPixel_YP]
+    create {Tags:["PortalPixel","PortalPixel_YP"],transformation:[0.5f,0f,0f,0.025f,0f,0.227275f,0f,-0.0625f,0f,0f,1f,0f,0f,0f,0f,1f],background:0,text:"\" \"",Rotation:[0f,-90f]}
+end
+define @PortalPixel_ZN = @Entity[type=text_display,tag=PortalPixel_ZN]
+    create {Tags:["PortalPixel","PortalPixel_ZN"],transformation:[0.5f,0f,0f,-0.0375f,0f,0.227275f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f],background:0,text:"\" \"",Rotation:[180f,0f]}
+end
+define @PortalPixel_XN = @Entity[type=text_display,tag=PortalPixel_XN]
+    create {Tags:["PortalPixel","PortalPixel_XN"],transformation:[0.5f,0f,0f,0.025f,0f,0.227275f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f],background:0,text:"\" \"",Rotation:[90f,0f]}
+end
+define @PortalPixel_YN = @Entity[type=text_display,tag=PortalPixel_YN]
+    create {Tags:["PortalPixel","PortalPixel_YN"],transformation:[0.5f,0f,0f,0.025f,0f,0.227275f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f],background:0,text:"\" \"",Rotation:[0f,90f]}
+end
+
+# block face constants
+
+$x_pos = 0
+$x_neg = 1
+$z_pos = 2
+$z_neg = 3
+$y_pos = 4
+$y_neg = 5
+
+$step = 0.2
+
+
+reset
+    unless textures_loaded
+        textures_loaded = True
+        load_textures()
+    end
+
+    RenderDistance = 100
+
+    /kill @Interaction
+    at @a ~ ~ ~ do create @Interaction
+
+    /clear @a
+    /give @a glass_pane[item_name="'place portal'"]
+end
+
+function load_textures()
+    for $pixelname, $color in $textures.$items()
+        define name pixelname = "$pixelname"
+        pixelname.pixel_color = $color
+    end
+end
+
+macro $darken_color($r, $g, $b)
+    normalized_color = color + 16777216
+
+    red = normalized_color / 65536
+    green = (normalized_color % 65536) / 256
+    blue = normalized_color % 256
+
+    dred = red - $r
+    dgreen = green - $g
+    dblue = blue - $b
+
+    offset = 0
+    handled = False
+    if dred < 0
+        handled = True
+        offset = -dred
+    end
+    if dgreen < 0
+        handled = True
+        if -dgreen > offset then offset = -dgreen
+    end
+    if dblue < 0
+        handled = True
+        if -dblue > offset then offset = -dblue
+    end
+
+    color = (dred+offset) * 65536 + (dgreen+offset) * 256 + (dblue+offset) - 16777216
+end
+
+function raytrace()
+    step = 0
+    color = -7487233
+
+    $backstep = $step - 0.1
+
+    at ^ ^ ^-$backstep
+        while step < RenderDistance at ^ ^ ^$step
+            step++
+
+            # hit a block
+            unless block ~ ~ ~ air
+                step = RenderDistance
+
+                # approaching with finer steps
+                finestep = 0
+
+                at ^ ^ ^-$step
+                    $finestep = $step / 10
+
+                    while finestep < 10 at ^ ^ ^$finestep
+                        finestep++
+
+                        unless block ~ ~ ~ air
+                            finestep = 10
+
+                            <aligned> = here / 1000 * 1000
+                            at ^ ^ ^-0.02 do <x_rel, y_rel, z_rel> = here - <aligned>
+                            <x_pix, y_pix, z_pix> = <x_rel, y_rel, z_rel> * 10 / 625
+
+                            if x_pix > 15
+                                block_face = $x_pos
+                                pixel_i = 15 - z_pix
+                                pixel_j = 15 - y_pix
+                            end
+                            if x_pix < 0
+                                block_face = $x_neg
+                                pixel_i = z_pix
+                                pixel_j = 15 - y_pix
+                            end
+                            if z_pix > 15
+                                block_face = $z_pos
+                                pixel_i = x_pix
+                                pixel_j = 15 - y_pix
+                            end
+                            if z_pix < 0
+                                block_face = $z_neg
+                                pixel_i = 15 - x_pix
+                                pixel_j = 15 - y_pix
+                            end
+                            if y_pix > 15
+                                block_face = $y_pos
+                                pixel_i = x_pix
+                                pixel_j = z_pix
+                            end
+                            if y_pix < 0
+                                block_face = $y_neg
+                                pixel_i = x_pix
+                                pixel_j = 15 - z_pix
+                            end
+
+                            if block ~ ~ ~ sandstone
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    if block_face == $y_pos
+                                        define name pixel = "sandstone_top_$(i)_$(j)"
+                                        handled = True
+                                        color = pixel.pixel_color
+                                    end
+                                    if block_face == $y_neg
+                                        define name pixel = "sandstone_bottom_$(i)_$(j)"
+                                        handled = True
+                                        color = pixel.pixel_color - 7237230
+                                    end
+                                    if not handled
+                                        define name pixel = "sandstone_$(i)_$(j)"
+                                        color = pixel.pixel_color - 2631720
+                                        if block_face == $x_pos then color -= 2631720
+                                        if block_face == $x_neg then color -= 2631720
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ oak_log
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    if block_face == $y_pos
+                                        define name pixel = "oak_log_top_$(i)_$(j)"
+                                        handled = True
+                                        color = pixel.pixel_color
+                                    end
+                                    if block_face == $y_neg
+                                        define name pixel = "oak_log_top_$(i)_$(j)"
+                                        handled = True
+                                        color = pixel.pixel_color
+                                        $darken_color(80, 80, 80)
+                                    end
+                                    if not handled
+                                        define name pixel = "oak_log_$(i)_$(j)"
+                                        color = pixel.pixel_color
+                                        if block_face == $x_pos then $darken_color(40, 40, 40)
+                                        if block_face == $x_neg then $darken_color(40, 40, 40)
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ bricks
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    define name pixel = "bricks_$(i)_$(j)"
+                                    color = pixel.pixel_color
+                                    
+                                    if block_face == $y_neg
+                                        handled = True
+                                        $darken_color(60, 60, 60)
+                                    end
+                                    if not handled
+                                        $darken_color(20, 20, 20)
+                                        if block_face == $x_pos then $darken_color(20, 20, 20)
+                                        if block_face == $x_neg then $darken_color(20, 20, 20)
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ dirt
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    define name pixel = "dirt_$(i)_$(j)"
+                                    color = pixel.pixel_color
+                                    
+                                    if block_face == $y_neg
+                                        handled = True
+                                        $darken_color(110, 110, 110)
+                                    end
+                                    if not handled
+                                        $darken_color(40, 40, 40)
+                                        if block_face == $x_pos then $darken_color(40, 40, 40)
+                                        if block_face == $x_neg then $darken_color(40, 40, 40)
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ sand
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    define name pixel = "sand_$(i)_$(j)"
+                                    color = pixel.pixel_color
+                                    
+                                    if block_face == $y_neg
+                                        handled = True
+                                        color -= 3289650
+                                    end
+                                    if not handled
+                                        color -= 1315860
+                                        if block_face == $x_pos then color -= 1315860
+                                        if block_face == $x_neg then color -= 1315860
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ oak_planks
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    define name pixel = "oak_planks_$(i)_$(j)"
+                                    color = pixel.pixel_color
+                                    
+                                    if block_face == $y_neg
+                                        handled = True
+                                        $darken_color(90, 90, 90)
+                                    end
+                                    if not handled
+                                        $darken_color(30, 30, 30)
+                                        if block_face == $x_pos then $darken_color(30, 30, 30)
+                                        if block_face == $x_neg then $darken_color(30, 30, 30)
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ crafting_table
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    if block_face == $y_pos
+                                        define name pixel = "crafting_table_top_$(i)_$(j)"
+                                        color = pixel.pixel_color
+                                    end
+                                    if block_face == $y_neg
+                                        define name pixel = "oak_planks_$(i)_$(j)"
+                                        color = pixel.pixel_color
+                                        $darken_color(90, 90, 90)
+                                    end
+                                    if block_face == $x_pos
+                                        define name pixel = "crafting_table_side_$(i)_$(j)"
+                                        color = pixel.pixel_color
+                                        $darken_color(60, 60, 60)
+                                    end
+                                    if block_face == $z_pos
+                                        define name pixel = "crafting_table_side_$(i)_$(j)"
+                                        color = pixel.pixel_color
+                                        $darken_color(30, 30, 30)
+                                    end
+                                    if block_face == $x_neg
+                                        define name pixel = "crafting_table_front_$(i)_$(j)"
+                                        color = pixel.pixel_color - 1315860
+                                        $darken_color(60, 60, 60)
+                                    end
+                                    if block_face == $z_neg
+                                        define name pixel = "crafting_table_front_$(i)_$(j)"
+                                        color = pixel.pixel_color
+                                        $darken_color(30, 30, 30)
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ stone
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    define name pixel = "stone_$(i)_$(j)"
+                                    color = pixel.pixel_color
+                                    
+                                    if block_face == $y_neg
+                                        handled = True
+                                        color -= 3289650
+                                    end
+                                    if not handled
+                                        color -= 1315860
+                                        if block_face == $x_pos then color -= 1315860
+                                        if block_face == $x_neg then color -= 1315860
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ cobblestone
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    define name pixel = "cobblestone_$(i)_$(j)"
+                                    color = pixel.pixel_color
+                                    
+                                    if block_face == $y_neg
+                                        handled = True
+                                        $darken_color(80, 80, 80)
+                                    end
+                                    if not handled
+                                        $darken_color(30, 30, 30)
+                                        if block_face == $x_pos then $darken_color(30, 30, 30)
+                                        if block_face == $x_neg then $darken_color(30, 30, 30)
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ grass_block
+                                with
+                                    $(i) = pixel_i
+                                    $(j) = pixel_j
+                                do
+                                    handled = False
+                                    if block_face == $y_pos
+                                        define name pixel = "grass_block_top_$(i)_$(j)"
+                                        handled = True
+                                        color = pixel.pixel_color
+                                    end
+                                    if block_face == $y_neg
+                                        define name pixel = "dirt_$(i)_$(j)"
+                                        handled = True
+                                        $darken_color(110, 110, 110)
+                                    end
+                                    if not handled
+                                        define name pixel = "grass_block_side_$(i)_$(j)"
+                                        color = pixel.pixel_color
+                                        $darken_color(40, 40, 40)
+                                        if block_face == $x_pos then $darken_color(40, 40, 40)
+                                        if block_face == $x_neg then $darken_color(40, 40, 40)
+                                    end
+                                end
+                            end
+
+                            if block ~ ~ ~ water then color = -14796956
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+function render_portal_scene()
+    at @p ~ ~1.6 ~ as @PortalPixel facing @s
+        raytrace()
+        /execute store result entity @s background int 1 run scoreboard players get Global color
+    end
+end
+
+function create_portalplane_zp()
+    for i = 0 to 15
+        for j = 0 to 15
+            /execute store result storage $namespace:global args.x_pixel float 0.0625 run scoreboard players get Global i
+            /execute store result storage $namespace:global args.y_pixel float 0.0625 run scoreboard players get Global j
+            with macros
+                /execute positioned ~$(x_pixel) ~$(y_pixel) ~0.001 run function $namespace:create_portalpixel_zp
+            end
+        end
+    end
+end
+function create_portalpixel_zp()
+    create @PortalPixel_ZP
+end
+function create_portalplane_xp()
+    for i = 0 to 15
+        for j = 0 to 15
+            /execute store result storage $namespace:global args.z_pixel float 0.0625 run scoreboard players get Global i
+            /execute store result storage $namespace:global args.y_pixel float 0.0625 run scoreboard players get Global j
+            with macros
+                /execute positioned ~0.001 ~$(y_pixel) ~$(z_pixel) run function $namespace:create_portalpixel_xp
+            end
+        end
+    end
+end
+function create_portalpixel_xp()
+    create @PortalPixel_XP
+end
+function create_portalplane_yp()
+    for i = 0 to 15
+        for j = 0 to 15
+            /execute store result storage $namespace:global args.x_pixel float 0.0625 run scoreboard players get Global i
+            /execute store result storage $namespace:global args.z_pixel float 0.0625 run scoreboard players get Global j
+            with macros
+                /execute positioned ~$(x_pixel) ~0.001 ~$(z_pixel) run function $namespace:create_portalpixel_yp
+            end
+        end
+    end
+end
+function create_portalpixel_yp()
+    create @PortalPixel_YP
+end
+function create_portalplane_zn()
+    for i = 0 to 15
+        for j = 0 to 15
+            /execute store result storage $namespace:global args.x_pixel float 0.0625 run scoreboard players get Global i
+            /execute store result storage $namespace:global args.y_pixel float 0.0625 run scoreboard players get Global j
+            with macros
+                /execute positioned ~$(x_pixel) ~$(y_pixel) ~-0.001 run function $namespace:create_portalpixel_zn
+            end
+        end
+    end
+end
+function create_portalpixel_zn()
+    create @PortalPixel_ZN
+end
+function create_portalplane_xn()
+    for i = 0 to 15
+        for j = 0 to 15
+            /execute store result storage $namespace:global args.z_pixel float 0.0625 run scoreboard players get Global i
+            /execute store result storage $namespace:global args.y_pixel float 0.0625 run scoreboard players get Global j
+            with macros
+                /execute positioned ~-0.001 ~$(y_pixel) ~$(z_pixel) run function $namespace:create_portalpixel_xn
+            end
+        end
+    end
+end
+function create_portalpixel_xn()
+    create @PortalPixel_XN
+end
+function create_portalplane_yn()
+    for i = 0 to 15
+        for j = 0 to 15
+            /execute store result storage $namespace:global args.x_pixel float 0.0625 run scoreboard players get Global i
+            /execute store result storage $namespace:global args.z_pixel float 0.0625 run scoreboard players get Global j
+            with macros
+                /execute positioned ~$(x_pixel) ~-0.001 ~$(z_pixel) run function $namespace:create_portalpixel_yn
+            end
+        end
+    end
+end
+function create_portalpixel_yn()
+    create @PortalPixel_YN
+end
+
+
+clock main
+    render_portal_scene()
+
+    as @a at @s
+        handled = False
+
+        if @s[nbt={SelectedItem:{components:{"minecraft:item_name":"\"place portal\""},id:"minecraft:glass_pane"}}]
+            /tp @nearest_interaction @s
+            as @nearest_interaction
+                on target
+                    at @s eyes do raytrace()
+
+                    if block_face == $z_pos at <aligned> + <0, 0, 1000> do create_portalplane_zp()
+                    if block_face == $x_pos at <aligned> + <1000, 0, 0> do create_portalplane_xp()
+                    if block_face == $y_pos at <aligned> + <0, 1000, 0> do create_portalplane_yp()
+                    if block_face == $z_neg at <aligned> do create_portalplane_zn()
+                    if block_face == $x_neg at <aligned> do create_portalplane_xn()
+                    if block_face == $y_neg at <aligned> do create_portalplane_yn()
+                end
+                /data remove entity @s interaction
+            end
+
+            handled = True
+        end
+
+        unless handled
+            at @s
+                /tp @nearest_interaction ~ ~10 ~
+            end
+        end
+    end
+end

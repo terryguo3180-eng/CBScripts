@@ -1,0 +1,11 @@
+macro $raytrace($step)
+    step = 0
+    handled = False
+    while not handled at ^ ^ ^$step
+        step++
+        $raytrace_filter()
+        if handled
+            $raytrace_callback()
+        end
+    end
+end

@@ -1,0 +1,409 @@
+dir "D:\Program Files (x86)\minecraft\.minecraft\saves\Minecraft in Minecraft"
+desc "Play minecraft in minecraft"
+scale 1000
+
+import block_pixels
+import common
+
+$screen_x = 128
+$screen_y = 71
+$screen_z = 12
+$width = 64
+$height = 64
+$screen_x_max = $"screen_x + width - 1"
+$screen_y_max = $"screen_y + height - 1"
+$screen_z_max = $screen_z
+
+$breakmode = 1
+$placemode = 2
+
+$forward = 1
+$left = 2
+$right = 3
+$backward = 4
+$none = 5
+
+$Step = 1
+$FineStep = 0.02
+
+$RenderDist = 100
+$MaxReach = 6
+
+$reach_steps = $"int(MaxReach / Step)"
+$render_steps = $"int(RenderDist / Step)"
+$max_finesteps = $"int(Step / FineStep)"
+
+@Interaction = @Entity[type=interaction, limit=1]
+
+define @Camera = @Entity[type=armor_stand, tag=Player, limit=1]
+	create {Tags:["Player"], Invulnerable:1b}
+end
+
+reset
+	unless @Camera do create @Camera
+	unless @Position do create @Position
+
+	/kill @Interaction
+	/tp @p 160.0 102 -45.0 0 0
+
+	at @p
+		/summon minecraft:interaction ~ ~-5 ~ {width:10, height:10}
+	end
+
+	/tp @Camera 160 74 102
+
+	stop_moving()
+
+	render()
+	
+	$background_z = $screen_z + 1
+	/fill $screen_x $screen_y $background_z $screen_x_max $screen_y_max $background_z light_blue_stained_glass
+end
+
+function tell_options()
+	tell @a "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n"
+	tell @a "{y\    [[^](/function mcinmc:look_up)\]"
+	tell @a "{y\[[<](/function mcinmc:look_left)\] [[v](/function mcinmc:look_down)\] {y\[[>](/function mcinmc:look_right)\]"
+	tell @a ""
+	
+	if move_state == $none
+		tell @a "{G\    [[W](/function mcinmc:move_forward)\]"
+		tell @a "{G\[[A](/function mcinmc:move_left)\] {G\[[S](/function mcinmc:move_backward)\] {G\[[D](/function mcinmc:move_right)\]"
+	else if move_state == $forward
+		tell @a "{R\    [[W](/function mcinmc:stop_moving)\]"
+		tell @a "{G\[[A](/function mcinmc:move_left)\] {G\[[S](/function mcinmc:move_backward)\] {G\[[D](/function mcinmc:move_right)\]"
+	else if move_state == $left
+		tell @a "{G\    [[W](/function mcinmc:move_forward)\]"
+		tell @a "{R\[[A](/function mcinmc:stop_moving)\] {G\[[S](/function mcinmc:move_backward)\] {G\[[D](/function mcinmc:move_right)\]"
+	else if move_state == $right
+		tell @a "{G\    [[W](/function mcinmc:move_forward)\]"
+		tell @a "{G\[[A](/function mcinmc:move_left)\] {G\[[S](/function mcinmc:move_backward)\] {R\[[D](/function mcinmc:stop_moving)\]"
+	else if move_state == $backward
+		tell @a "{G\    [[W](/function mcinmc:move_forward)\]"
+		tell @a "{G\[[A](/function mcinmc:move_left)\] {R\[[S](/function mcinmc:stop_moving)\] {G\[[D](/function mcinmc:move_right)\]"
+	end
+	
+	tell @a ""
+	tell @a "{C\[[_______](/function mcinmc:jump)\]"
+end
+
+function look_up()
+	$rotate_camera(0, -10)
+end
+
+function look_down()
+	$rotate_camera(0, 10)
+end
+
+function look_right()
+	$rotate_camera(10, 0)
+end
+
+function look_left()
+	$rotate_camera(-10, 0)
+end
+
+macro $rotate_camera($rx, $ry)
+	as @Camera at @s
+		/tp @s ~ ~ ~ ~$rx ~$ry
+	end
+	tell_options()
+	render()
+end
+
+function move_forward()
+	move_state = $forward
+	$move_camera(0, 0, 1)
+	unless move_state == $none
+		/schedule function $namespace:move_forward 1t replace
+	end
+end
+
+function move_left()
+	move_state = $left
+	$move_camera(1, 0, 0)
+	unless move_state == $none
+		/schedule function $namespace:move_left 1t replace
+	end
+end
+
+function move_right()
+	move_state = $right
+	$move_camera(-1, 0, 0)
+	unless move_state == $none
+		/schedule function $namespace:move_right 1t replace
+	end
+end
+
+function move_backward()
+	move_state = $backward
+	$move_camera(0, 0, -1)
+	unless move_state == $none
+		/schedule function $namespace:move_backward 1t replace
+	end
+end
+
+macro $move_camera($local_x, $local_y, $local_z)
+	as @Camera at @s ^$local_x ^$local_y ^$local_z
+		if @s.on_ground
+			<delta> = here - @s.<pos>
+			@s.<vel> += <delta> / 5
+		else
+			@s.<vel> += <delta> / 20
+		end
+	end
+
+	tell_options()
+	render()
+end
+
+function break_block()
+	perform_action($breakmode)
+end
+
+function place_block()
+	perform_action($placemode)
+end
+
+function perform_action(mode)
+	move_state = $none
+	as @Camera at @s eyes
+		step = 0
+		raycast(mode)
+	end
+	render()
+end
+
+function stop_moving()
+	move_state = $none
+	/schedule clear $namespace:move_forward
+	/schedule clear $namespace:move_left
+	/schedule clear $namespace:move_right
+	/schedule clear $namespace:move_backward
+	/schedule function $namespace:render 10t replace
+	tell_options()
+end
+
+function jump()
+	as @Camera
+		if @s.on_ground
+			@s.vy += 600
+		end
+	end
+	tell_options()
+	/schedule function $namespace:render 8t replace
+	/schedule function $namespace:render 16t append
+end
+
+function raycast(mode)
+	if mode == $breakmode
+		break_mode()
+	else if mode == $placemode
+		place_mode()
+	end
+end
+
+function break_mode()
+	step++
+	if step < $reach_steps
+		unless block ~ ~ ~ none
+			/setblock ~ ~ ~ air
+		else
+			at ^ ^ ^$Step
+				break_mode()
+			end
+		end
+	end
+end
+
+function place_mode()
+	step++
+	if step < $reach_steps
+		unless block ~ ~ ~ none
+			/function $namespace:place_block_macro with entity @p SelectedItem
+		else
+			at ^ ^ ^$Step
+				place_mode()
+			end
+		end
+	end
+end
+
+function place_block_macro()
+	/$setblock ^ ^ ^-$Step $(id)
+end 
+
+function ray_trace()
+	step++
+	if step < $render_steps
+		unless block ~ ~ ~ none
+			fine_step = 0
+			at ^ ^ ^-1 do ray_trace_fine_step()
+		else
+			if block ~ ~ ~ water
+				is_water = True
+			else
+				is_water = False
+			end
+			
+			at ^ ^ ^$Step
+				ray_trace()
+			end
+		end
+	else
+		face_x = True
+		face_y = False
+		face_z = False
+		bottom_face = False
+		top_face = False
+	end
+end
+
+function ray_trace_fine_step()
+	if block ~ ~ ~ none and fine_step <= $max_finesteps
+		fine_step++
+		at ^ ^ ^$FineStep do ray_trace_fine_step()
+	else unless block ~ ~ ~ none
+		/clone ~ ~ ~ ~ ~ ~ 0 1 0
+
+		as @Position
+			/tp @s ~ ~ ~ ~ ~
+			<x2, y2, z2> = @s.<pos>
+			move @s ^ ^ ^-$FineStep
+			<x1, y1, z1> = @s.<pos>
+		end
+		
+		<bx1, by1, bz1> = <x1, y1, z1> % 1000
+		<dx, dy, dz> = <x2, y2, z2> - <x1, y1, z1>
+		<bx2, by2, bz2> = <bx1, by1, bz1> + <dx, dy, dz>
+
+		face_x = False
+		face_y = False
+		face_z = False
+		bottom_face = False
+		top_face = False
+
+		if bx2 > 1000 do face_x = True
+		if bx2 < 0 do face_x = True
+		if by2 > 1000
+			face_y = True
+			bottom_face = True
+		end
+		if by2 < 0
+			face_y = True
+			top_face = True
+		end
+		if bz2 > 1000 do face_z = True
+		if bz2 < 0 do face_z = True
+		
+		if face_x and block ~ ~ ~ grass_block
+			/setblock 0 1 0 dirt
+		else if face_z and block ~ ~ ~ grass_block
+			/setblock 0 1 0 dirt
+		else if face_y and bottom_face and block ~ ~ ~ grass_block
+			/setblock 0 1 0 dirt
+		end
+	else
+		face_x = False
+		face_y = False
+		face_z = False
+		bottom_face = False
+		top_face = False
+	end
+end
+
+function get_converted_block()
+	if block 0 1 0 self
+		/clone 0 1 0 0 1 0 0 3 0
+	else
+		convert_block()
+	end
+end
+
+function convert_block()
+	$block_types = [
+		"lime_concrete", "pink_concrete", "gray_concrete", "brown_concrete", "green_concrete", 
+		"red_concrete", "orange_concrete", "yellow_concrete", "purple_concrete", "white_concrete", 
+		"black_concrete", "magenta_concrete", "light_blue_concrete", "blue_concrete", "sandstone", 
+		"light_gray_concrete", "cyan_concrete", "oak_planks", "spruce_planks", "birch_planks", 
+		"jungle_planks", "acacia_planks", "dark_oak_planks", "stone", "iron_block", "snow_block", 
+		"gold_block"
+	]
+
+	for $block_type in $block_types
+		if block 0 1 0 $block_type
+			/setblock 0 3 0 $block_type
+		end
+	end
+end
+
+function render()
+	/fill $screen_x $screen_y $screen_z $screen_x_max $screen_y_max $screen_z_max air
+
+	as @Camera at @s ~ ~1.6 ~ rotated @s
+		for $row in $range($height)
+			for $col in $range($width)
+				$left = $col - 31.5
+				$up = $row - 31.5
+
+				step = 0
+
+				prepare_rendering()
+
+				facing ^$left ^$up ^25 do ray_trace()
+				
+				get_converted_block()
+				
+				$x = $screen_x + $col
+				$y = $screen_y + $row
+				$z = $screen_z
+				$lighting_layer = $z - 1
+				$water_layer = $z - 2
+				/clone 0 3 0 0 3 0 $x $y $z
+
+				$set_lighting_layer($x, $y, $lighting_layer)
+				$set_water_layer($x, $y, $water_layer)
+			end
+		end
+	end
+end
+
+function prepare_rendering()
+	/setblock 0 1 0 barrier
+	/setblock 0 3 0 barrier
+end
+
+macro $set_lighting_layer($x, $y, $lighting_layer)
+	if face_x
+		/setblock $x $y $lighting_layer barrier
+	else if face_y
+		if top_face
+			/setblock $x $y $lighting_layer light_gray_stained_glass
+		else if bottom_face
+			/setblock $x $y $lighting_layer black_stained_glass
+		end
+	else if face_z
+		/setblock $x $y $lighting_layer gray_stained_glass
+	end
+end
+
+macro $set_water_layer($x, $y, $water_layer)
+	if is_water
+		/setblock $x $y $water_layer blue_stained_glass
+	else
+		/setblock $x $y $water_layer barrier
+	end
+end
+
+clock main
+	as @Interaction
+		on attacker
+			break_block()
+		end
+		on target
+			place_block()
+		end
+		/data remove entity @s attack
+		/data remove entity @s interaction
+	end
+end

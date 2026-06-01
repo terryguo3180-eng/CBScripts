@@ -1,0 +1,404 @@
+dir "D:\Program Files (x86)\minecraft\.minecraft\versions\1.21.6-Fabric 0.16.14\saves\1000"
+desc "1000 subscribers on bilibili!"
+
+import subscribers.py
+import common
+
+$shapes = ["small_ball", "large_ball", "star", "creeper", "burst"]
+
+function drop_random(fireworks)
+    handled = False
+    while not handled
+        handled = True
+
+        relx = result
+            /random value -100..100
+        y = result
+            /random value 250..300
+        relz = result
+            /random value -100..100
+        
+        with
+            $(relx) = relx
+            $(y) = y
+            $(relz) = relz
+        do
+            /execute positioned ~$(relx) $(y) ~$(relz) unless block ~ ~ ~ air run scoreboard players set Global handled 0
+            /execute positioned ~$(relx) $(y) ~$(relz) unless block ~-1 ~ ~ air run scoreboard players set Global handled 0
+            /execute positioned ~$(relx) $(y) ~$(relz) unless block ~1 ~ ~ air run scoreboard players set Global handled 0
+            /execute positioned ~$(relx) $(y) ~$(relz) unless block ~ ~ ~-1 air run scoreboard players set Global handled 0
+            /execute positioned ~$(relx) $(y) ~$(relz) unless block ~ ~ ~1 air run scoreboard players set Global handled 0
+            /execute positioned ~$(relx) $(y) ~$(relz) unless block ~ ~1 ~ air run scoreboard players set Global handled 0
+            /execute positioned ~$(relx) $(y) ~$(relz) unless block ~ ~-1 ~ air run scoreboard players set Global handled 0
+            /execute positioned ~$(relx) $(y) ~$(relz) if entity @Marker[distance=..5] run scoreboard players set Global handled 0
+
+            if handled
+                as create @Marker
+                    /tp @s ~$(relx) $(y) ~$(relz)
+                    at @s
+                        /setblock ~ ~ ~ quartz_block
+                        /setblock ~ ~1 ~ torch
+                        if fireworks
+                            red = result
+                                /random value 0..255
+                            green = result
+                                /random value 0..255
+                            blue = result
+                                /random value 0..255
+                            fade_red = result
+                                /random value 0..255
+                            fade_green = result
+                                /random value 0..255
+                            fade_blue = result
+                                /random value 0..255
+
+                            color = red * 65536 + green * 256 + blue
+                            fade_color = fade_red * 65536 + fade_green * 256 + fade_blue
+                            has_trail = result
+                                /random value 0..1
+                            has_twinkle = result
+                                /random value 0..1
+                            shape_idx = result
+                                /random value 0..4
+                            lifetime = result
+                                /random value 40..60
+
+                            for $i, $shape in $enumerate($shapes)
+                                if shape_idx == $i
+                                    with
+                                        $(color) = color
+                                        $(fade_color) = fade_color
+                                        $(has_trail) = has_trail
+                                        $(has_twinkle) = has_twinkle
+                                        $(lifetime) = lifetime
+                                    do
+                                        /summon firework_rocket ~ ~1 ~ {FireworksItem:{id:"firework_rocket",components:{"minecraft:fireworks":{explosions:[{colors:[I;$(color)],fade_colors:[I;$(fade_color)],has_trail:$(has_trail)b,has_twinkle:$(has_twinkle)b,shape:"$shape"}]}}},Life:0,LifeTime:$(lifetime)}
+                                    end
+                                end
+                            end
+                        end
+                        for $i, $subscriber in $enumerate($subscribers)
+                            if idx == $i
+                                /setblock ~1 ~ ~ oak_wall_sign[facing=east]{front_text:{color:"white",has_glowing_text:1b,messages:["","#$i","$subscriber",""]}}
+                                /setblock ~-1 ~ ~ oak_wall_sign[facing=west]{front_text:{color:"white",has_glowing_text:1b,messages:["","#$i","$subscriber",""]}}
+                                /setblock ~ ~ ~1 oak_wall_sign[facing=south]{front_text:{color:"white",has_glowing_text:1b,messages:["","#$i","$subscriber",""]}}
+                                /setblock ~ ~ ~-1 oak_wall_sign[facing=north]{front_text:{color:"white",has_glowing_text:1b,messages:["","#$i","$subscriber",""]}}
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+
+$digits = [[(1, 1, 1),
+            (1, 0, 1),
+            (1, 0, 1),
+            (1, 0, 1),
+            (1, 1, 1)],
+           [(0, 0, 1),
+            (0, 0, 1),
+            (0, 0, 1),
+            (0, 0, 1),
+            (0, 0, 1)],
+           [(1, 1, 1),
+            (0, 0, 1),
+            (1, 1, 1),
+            (1, 0, 0),
+            (1, 1, 1)],
+           [(1, 1, 1),
+            (0, 0, 1),
+            (1, 1, 1),
+            (0, 0, 1),
+            (1, 1, 1)],
+           [(1, 0, 1),
+            (1, 0, 1),
+            (1, 1, 1),
+            (0, 0, 1),
+            (0, 0, 1)],
+           [(1, 1, 1),
+            (1, 0, 0),
+            (1, 1, 1),
+            (0, 0, 1),
+            (1, 1, 1)],
+           [(1, 1, 1),
+            (1, 0, 0),
+            (1, 1, 1),
+            (1, 0, 1),
+            (1, 1, 1)],
+           [(1, 1, 1),
+            (0, 0, 1),
+            (0, 0, 1),
+            (0, 0, 1),
+            (0, 0, 1)],
+           [(1, 1, 1),
+            (1, 0, 1),
+            (1, 1, 1),
+            (1, 0, 1),
+            (1, 1, 1)],
+           [(1, 1, 1),
+            (1, 0, 1),
+            (1, 1, 1),
+            (0, 0, 1),
+            (1, 1, 1)]]
+
+
+macro $place_digit($n, $blocktype)
+    $pattern = $digits[$int($n)]
+    if $pattern[0][0] == 0
+        /fill ~ ~9 ~ ~1 ~10 ~ light
+    end
+    if $pattern[0][0] == 1
+        /fill ~ ~9 ~ ~1 ~10 ~ $blocktype
+    end
+    if $pattern[0][1] == 0
+        /fill ~2 ~9 ~ ~3 ~10 ~ light
+    end
+    if $pattern[0][1] == 1
+        /fill ~2 ~9 ~ ~3 ~10 ~ $blocktype
+    end
+    if $pattern[0][2] == 0
+        /fill ~4 ~9 ~ ~5 ~10 ~ light
+    end
+    if $pattern[0][2] == 1
+        /fill ~4 ~9 ~ ~5 ~10 ~ $blocktype
+    end
+    if $pattern[1][0] == 0
+        /fill ~ ~7 ~ ~1 ~8 ~ light
+    end
+    if $pattern[1][0] == 1
+        /fill ~ ~7 ~ ~1 ~8 ~ $blocktype
+    end
+    if $pattern[1][1] == 0
+        /fill ~2 ~7 ~ ~3 ~8 ~ light
+    end
+    if $pattern[1][1] == 1
+        /fill ~2 ~7 ~ ~3 ~8 ~ $blocktype
+    end
+    if $pattern[1][2] == 0
+        /fill ~4 ~7 ~ ~5 ~8 ~ light
+    end
+    if $pattern[1][2] == 1
+        /fill ~4 ~7 ~ ~5 ~8 ~ $blocktype
+    end
+    if $pattern[2][0] == 0
+        /fill ~ ~5 ~ ~1 ~6 ~ light
+    end
+    if $pattern[2][0] == 1
+        /fill ~ ~5 ~ ~1 ~6 ~ $blocktype
+    end
+    if $pattern[2][1] == 0
+        /fill ~2 ~5 ~ ~3 ~6 ~ light
+    end
+    if $pattern[2][1] == 1
+        /fill ~2 ~5 ~ ~3 ~6 ~ $blocktype
+    end
+    if $pattern[2][2] == 0
+        /fill ~4 ~5 ~ ~5 ~6 ~ light
+    end
+    if $pattern[2][2] == 1
+        /fill ~4 ~5 ~ ~5 ~6 ~ $blocktype
+    end
+    if $pattern[3][0] == 0
+        /fill ~ ~2 ~ ~1 ~4 ~ light
+    end
+    if $pattern[3][0] == 1
+        /fill ~ ~2 ~ ~1 ~4 ~ $blocktype
+    end
+    if $pattern[3][1] == 0
+        /fill ~2 ~2 ~ ~3 ~4 ~ light
+    end
+    if $pattern[3][1] == 1
+        /fill ~2 ~2 ~ ~3 ~4 ~ $blocktype
+    end
+    if $pattern[3][2] == 0
+        /fill ~4 ~2 ~ ~5 ~4 ~ light
+    end
+    if $pattern[3][2] == 1
+        /fill ~4 ~2 ~ ~5 ~4 ~ $blocktype
+    end
+    if $pattern[4][0] == 0
+        /fill ~ ~ ~ ~1 ~1 ~ light
+    end
+    if $pattern[4][0] == 1
+        /fill ~ ~ ~ ~1 ~1 ~ $blocktype
+    end
+    if $pattern[4][1] == 0
+        /fill ~2 ~ ~ ~3 ~1 ~ light
+    end
+    if $pattern[4][1] == 1
+        /fill ~2 ~ ~ ~3 ~1 ~ $blocktype
+    end
+    if $pattern[4][2] == 0
+        /fill ~4 ~ ~ ~5 ~1 ~ light
+    end
+    if $pattern[4][2] == 1
+        /fill ~4 ~ ~ ~5 ~1 ~ $blocktype
+    end
+end
+
+macro $firework_digit($n)
+    $pattern = $digits[$int($n)]
+    if $pattern[0][0] == 1
+        /particle end_rod ~0.5 ~10 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[0][1] == 1
+        /particle end_rod ~2.5 ~10 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[0][2] == 1
+        /particle end_rod ~4.5 ~10 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[1][0] == 1
+        /particle end_rod ~0.5 ~8 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[1][1] == 1
+        /particle end_rod ~2.5 ~8 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[1][2] == 1
+        /particle end_rod ~4.5 ~8 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[2][0] == 1
+        /particle end_rod ~0.5 ~6 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[2][1] == 1
+        /particle end_rod ~2.5 ~6 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[2][2] == 1
+        /particle end_rod ~4.5 ~6 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[3][0] == 1
+        /particle end_rod ~0.5 ~3 ~ 0.5 0.7 0.5 0.06 300 force
+    end
+    if $pattern[3][1] == 1
+        /particle end_rod ~2.5 ~3 ~ 0.5 0.7 0.5 0.06 300 force
+    end
+    if $pattern[3][2] == 1
+        /particle end_rod ~4.5 ~3 ~ 0.5 0.7 0.5 0.06 300 force
+    end
+    if $pattern[4][0] == 1
+        /particle end_rod ~0.5 ~1 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[4][1] == 1
+        /particle end_rod ~2.5 ~1 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+    if $pattern[4][2] == 1
+        /particle end_rod ~4.5 ~1 ~ 0.5 0.5 0.5 0.06 200 force
+    end
+end
+
+$origin = (0, 300, 0)
+$center = (-8, 305, -20)
+$blast_center = (-8, 200, 0)
+$digitsize = 8
+
+macro $place_number($n, $blocktype)
+    at <$origin>
+        for $i, $d in $enumerate($reversed($str($n)))
+            $offset = $i * $digitsize
+            at ~-$offset ~ ~
+                $place_digit($d, $blocktype)
+            end
+        end
+    end
+end
+
+macro $firework_number($n)
+    at <$origin>
+        for $i, $d in $enumerate($reversed($str($n)))
+            $offset = $i * $digitsize
+            at ~-$offset ~ ~
+                $firework_digit($d)
+            end
+        end
+        /execute as @a at @s run playsound minecraft:entity.firework_rocket.blast master @s ~ ~ ~ 1 1 1
+        /execute as @a at @s run playsound minecraft:entity.firework_rocket.twinkle master @s ~ ~ ~ 1 1 1
+    end
+end
+
+macro $remove_number()
+    at <$origin>
+        /fill ~5 ~ ~ ~-24 ~10 ~ light
+    end
+end
+
+reset
+    period = -1
+    /execute at @Marker run fill ~-1 ~ ~-1 ~1 ~ ~ air
+    /kill @Marker
+end
+
+function start()
+    /function $namespace:reset
+    period = 0
+    /tp @a -8 300 45 180 0
+end
+
+clock count_sub
+    if period >= 0
+        if period == 0
+            $remove_number()
+        end
+        if period == 40
+            at <$center>
+                /particle end_rod ~ ~ ~ 2 2 2 2 100 force
+            end
+            $place_number(996, "quartz_block")
+        end
+        if period == 60
+            $firework_number(996)
+            $remove_number()
+        end
+
+        if period == 120
+            at <$center>
+                /particle end_rod ~ ~ ~ 2 2 2 2 200 force
+            end
+            $place_number(997, "quartz_block")
+        end
+        if period == 140
+            $firework_number(997)
+            $remove_number()
+        end
+
+        if period == 200
+            at <$center>
+                /particle end_rod ~ ~ ~ 2 2 2 2 300 force
+            end
+            $place_number(998, "quartz_block")
+        end
+        if period == 220
+            $firework_number(998)
+            $remove_number()
+        end
+
+        if period == 280
+            at <$center>
+                /particle end_rod ~ ~ ~ 2 2 2 2 400 force
+            end
+            $place_number(999, "quartz_block")
+        end
+        if period == 300
+            $firework_number(999)
+            $remove_number()
+        end
+
+        if period == 360
+            at <$center>
+                /particle end_rod ~ ~ ~ 2 2 2 2 1000 force
+            end
+            $place_number(1000, "gold_block")
+        end
+
+        if period >= 440 and period < 940
+            at <$blast_center>
+                idx = period - 440
+                drop_random(True)
+                drop_random(True)
+            end
+        end
+
+        period++
+    end
+end

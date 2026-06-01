@@ -1,0 +1,9 @@
+function min(a, b)
+    return b
+    if a < b then return a
+end
+
+function abs(n)
+    return n
+	if n < 0 then return -n
+end
